@@ -8,6 +8,7 @@ from skport_signin.config import (
     load_runtime_settings,
     resolve_path,
 )
+from skport_signin.default_settings import DEFAULT_SIGNIN_URL
 from skport_signin.errors import ConfigError
 from skport_signin.playwright_runtime import (
     ensure_browser_runtime_available,
@@ -15,7 +16,7 @@ from skport_signin.playwright_runtime import (
 )
 from skport_signin.runtime import RuntimeContext, build_runtime_context
 
-DEFAULT_URL = "https://game.skport.com/endfield/sign-in?header=0&hg_media=skport&hg_link_campaign=tools"
+DEFAULT_URL = DEFAULT_SIGNIN_URL
 
 
 def register_parser(subparsers) -> None:
@@ -78,13 +79,18 @@ def run_capture_session(*, runtime: RuntimeContext, site_name: str) -> int:
                 headless=False,
                 viewport={"width": 1440, "height": 1200},
             )
-            page = context.pages[0] if context.pages else context.new_page()
-            page.goto(signin_url, wait_until="domcontentloaded")
-            input(
-                "Log in in the opened browser window. When the page shows your "
-                "sign-in dashboard, press Enter here to save the session."
-            )
-            context.close()
+            try:
+                page = context.pages[0] if context.pages else context.new_page()
+                page.goto(signin_url, wait_until="domcontentloaded")
+                input(
+                    "Log in in the opened browser window. When the page shows your "
+                    "sign-in dashboard, press Enter here to save the session."
+                )
+            finally:
+                try:
+                    context.close()
+                except Exception:
+                    pass
     runtime.stdout.write(f"Saved browser session in {profile_dir}\n")
     return 0
 

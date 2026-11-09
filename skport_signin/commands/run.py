@@ -26,6 +26,7 @@ from skport_signin.daily_gate import (
     mark_attempt,
     should_run_today,
 )
+from skport_signin.default_settings import DEFAULT_SIGNIN_URL
 from skport_signin.errors import ConfigError, InteractionError, StateFileError
 from skport_signin.notifications import notify_status
 from skport_signin.playwright_runtime import (
@@ -37,7 +38,7 @@ from skport_signin.runtime import RuntimeContext, build_runtime_context
 from skport_signin.statuses import ALREADY_DONE, ERROR, SESSION_EXPIRED, SUCCESS, UNKNOWN
 from skport_signin.time_helpers import load_timezone
 
-DEFAULT_URL = "https://game.skport.com/endfield/sign-in?header=0&hg_media=skport&hg_link_campaign=tools"
+DEFAULT_URL = DEFAULT_SIGNIN_URL
 REFRESH_VERIFICATION_ATTEMPTS = 3
 REFRESH_VERIFICATION_DELAY_MS = 1500
 SITE_ERROR_RETRY_ATTEMPTS = 2

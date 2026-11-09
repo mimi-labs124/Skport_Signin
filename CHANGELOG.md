@@ -10,11 +10,13 @@ The format is based on Keep a Changelog and uses a simple `major.minor.patch` ve
 ### Changed
 
 - Added a daily scheduled task trigger (`-Daily -At 12:00PM`) and `-StartWhenAvailable` alongside `-AtLogOn` in `register_logon_task.ps1` so machines that stay awake or wake from sleep still run daily sign-ins and recover missed triggers
+- Added Python 3.13, read-only permissions, and concurrency cancellation to the GitHub Actions CI workflow
 
 ### Fixed
 
 - Stopped treating a logged-out Endfield attendance calendar as `ALREADY_DONE`. A logged-out session still receives a full calendar with nothing claimable, which silently gated the day and skipped the reward; it now reports `SESSION_EXPIRED` (uses `hasToday`, or at least one claimed day when `hasToday` is absent)
 - Caught and retried browser context launch failures in shared-profile runs so every affected site records `ERROR`, logs the failure, and sends a Windows notification instead of aborting the run
+- Ensured `capture-session` always closes its persistent browser context in a `finally` block so interrupted captures do not leave the profile locked
 - Retried transient per-site `ERROR` results once before recording the daily outcome
 - Replaced hardcoded `UNKNOWN` strings and stale `updated_at` timestamps in the run command
 

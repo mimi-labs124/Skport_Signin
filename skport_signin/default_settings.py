@@ -34,6 +34,7 @@ KNOWN_SITES: tuple[KnownSite, ...] = (
     ),
 )
 
+DEFAULT_SIGNIN_URL = KNOWN_SITES[0].signin_url
 DEFAULT_ENABLED_SITES = frozenset({ENDFIELD_KEY})
 
 
