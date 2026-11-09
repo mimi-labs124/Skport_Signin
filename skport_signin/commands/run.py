@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from skport_signin.attendance_response import is_attendance_response
-from skport_signin.attendance_state import derive_attendance_state
+from skport_signin.attendance_state import REASON_NOT_SIGNED_IN, derive_attendance_state
 from skport_signin.browser_helpers import (
     ACTIONABLE_DESCENDANT_SELECTOR,
     day_card_selector_candidates,
@@ -460,6 +460,13 @@ def run_browser_sign_in_in_context(
                 ALREADY_DONE,
             )
         if state.status == UNKNOWN:
+            if state.reason == REASON_NOT_SIGNED_IN:
+                return (
+                    "SESSION_EXPIRED: the attendance calendar has no claimable reward and "
+                    "does not report today's sign-in, so the saved session is likely logged "
+                    f"out. final_url={safe_page_url(page)}",
+                    SESSION_EXPIRED,
+                )
             if page_looks_logged_out(page):
                 return (
                     "SESSION_EXPIRED: the browser profile no longer looks logged in. "

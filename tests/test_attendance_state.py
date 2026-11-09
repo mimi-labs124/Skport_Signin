@@ -50,6 +50,51 @@ class AttendanceStateTests(unittest.TestCase):
 
         self.assertEqual(result.status, "UNKNOWN")
 
+    def test_logged_out_endfield_calendar_is_not_already_done(self) -> None:
+        # Shape observed from a logged-out browser: full calendar, nothing
+        # available, nothing done, and hasToday=false.
+        payload = {
+            "code": 0,
+            "data": {
+                "calendar": [{"available": False, "done": False} for _ in range(30)],
+                "hasToday": False,
+            },
+        }
+
+        result = derive_attendance_state(payload)
+
+        self.assertEqual(result.status, "UNKNOWN")
+        self.assertEqual(result.reason, "not_signed_in")
+
+    def test_endfield_has_today_true_is_already_done(self) -> None:
+        calendar = [{"available": False, "done": index < 9} for index in range(30)]
+        payload = {"code": 0, "data": {"calendar": calendar, "hasToday": True}}
+
+        result = derive_attendance_state(payload)
+
+        self.assertEqual(result.status, "ALREADY_DONE")
+        self.assertEqual(result.done_count, 9)
+
+    def test_has_today_false_overrides_done_count(self) -> None:
+        calendar = [{"available": False, "done": index < 9} for index in range(30)]
+        payload = {"code": 0, "data": {"calendar": calendar, "hasToday": False}}
+
+        result = derive_attendance_state(payload)
+
+        self.assertEqual(result.status, "UNKNOWN")
+        self.assertEqual(result.reason, "not_signed_in")
+
+    def test_calendar_without_has_today_and_no_done_days_is_unknown(self) -> None:
+        payload = {
+            "code": 0,
+            "data": {"calendar": [{"available": False, "done": False} for _ in range(30)]},
+        }
+
+        result = derive_attendance_state(payload)
+
+        self.assertEqual(result.status, "UNKNOWN")
+        self.assertEqual(result.reason, "not_signed_in")
+
     def test_unknown_when_data_is_not_object(self) -> None:
         result = derive_attendance_state({"data": []})
 

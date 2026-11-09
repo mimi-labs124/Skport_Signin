@@ -266,7 +266,30 @@ class SignInTests(unittest.TestCase):
         self.assertEqual(status, SUCCESS)
         self.assertIn("Day 1", message)
 
+    def test_logged_out_calendar_reports_session_expired_not_already_done(self) -> None:
+        logged_out_payload = {
+            "code": 0,
+            "data": {
+                "calendar": [{"available": False, "done": False} for _ in range(30)],
+                "hasToday": False,
+            },
+        }
+        fake_page = _FakePage([_FakeResponse(200, logged_out_payload, method="GET")])
+
+        with patch.object(sign_in, "click_day_tile") as click:
+            message, status = sign_in.run_browser_sign_in_in_context(
+                context=_FakeContext(fake_page),
+                signin_url="https://example.com",
+                attendance_path="/web/v1/game/endfield/attendance",
+                timeout_seconds=1,
+            )
+
+        self.assertEqual(status, SESSION_EXPIRED)
+        self.assertIn("likely logged out", message)
+        click.assert_not_called()
+
     def test_run_pending_site_in_context_retries_transient_error_once(self) -> None:
+
         pending_run = sign_in.PendingSiteRun(
             site=sign_in.SiteSettings(
                 key="endfield",
