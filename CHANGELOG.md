@@ -7,6 +7,8 @@ The format is based on Keep a Changelog and uses a simple `major.minor.patch` ve
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-11-09
+
 ### Changed
 
 - Added a daily scheduled task trigger (`-Daily -At 12:00PM`) and `-StartWhenAvailable` alongside `-AtLogOn` in `register_logon_task.ps1` so machines that stay awake or wake from sleep still run daily sign-ins and recover missed triggers
