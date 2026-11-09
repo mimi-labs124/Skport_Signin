@@ -78,22 +78,26 @@ if (-not (Test-IsAdministrator)) {
 $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $scheduledArguments = Get-ScheduledLaunchArguments -ScriptRoot $scriptRoot
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $scheduledArguments
-$trigger = New-ScheduledTaskTrigger -AtLogOn -RandomDelay ([TimeSpan]::FromSeconds($DelaySeconds))
+$delaySpan = [TimeSpan]::FromSeconds($DelaySeconds)
+$triggers = @(
+    (New-ScheduledTaskTrigger -AtLogOn -RandomDelay $delaySpan)
+    (New-ScheduledTaskTrigger -Daily -At "12:00PM" -RandomDelay $delaySpan)
+)
 $settings = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable `
     -MultipleInstances IgnoreNew
 
 Register-ScheduledTask `
     -TaskName $TaskName `
     -Action $action `
-    -Trigger $trigger `
+    -Trigger $triggers `
     -Settings $settings `
-    -Description "Run Skport_Signin at logon with a Task Scheduler delay and let the Python gate limit retries per day." `
+    -Description "Run Skport_Signin at logon and daily with a Task Scheduler delay and let the Python gate limit retries per day." `
     -Force
 
 Write-Host "Registered task: $TaskName"
 if (-not $NoPause) {
     PAUSE
 }
-

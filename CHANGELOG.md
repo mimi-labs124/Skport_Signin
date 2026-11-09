@@ -7,6 +7,10 @@ The format is based on Keep a Changelog and uses a simple `major.minor.patch` ve
 
 ## [Unreleased]
 
+### Changed
+
+- Added a daily scheduled task trigger (`-Daily -At 12:00PM`) and `-StartWhenAvailable` alongside `-AtLogOn` in `register_logon_task.ps1` so machines that stay awake or wake from sleep still run daily sign-ins and recover missed triggers
+
 ### Fixed
 
 - Stopped treating a logged-out Endfield attendance calendar as `ALREADY_DONE`. A logged-out session still receives a full calendar with nothing claimable, which silently gated the day and skipped the reward; it now reports `SESSION_EXPIRED` (uses `hasToday`, or at least one claimed day when `hasToday` is absent)
