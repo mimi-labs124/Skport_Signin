@@ -10,6 +10,7 @@ The format is based on Keep a Changelog and uses a simple `major.minor.patch` ve
 ### Fixed
 
 - Stopped treating a logged-out Endfield attendance calendar as `ALREADY_DONE`. A logged-out session still receives a full calendar with nothing claimable, which silently gated the day and skipped the reward; it now reports `SESSION_EXPIRED` (uses `hasToday`, or at least one claimed day when `hasToday` is absent)
+- Caught and retried browser context launch failures in shared-profile runs so every affected site records `ERROR`, logs the failure, and sends a Windows notification instead of aborting the run
 - Retried transient per-site `ERROR` results once before recording the daily outcome
 - Replaced hardcoded `UNKNOWN` strings and stale `updated_at` timestamps in the run command
 

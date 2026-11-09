@@ -652,6 +652,86 @@ class SignInTests(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         self.assertEqual(fake_playwright.chromium.launch_count, 1)
 
+    def test_shared_profile_launch_failure_retries_and_records_error_per_site(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            config_path = root / "settings.json"
+            profile_dir = root / "shared-profile"
+            profile_dir.mkdir()
+            config_path.write_text(
+                json.dumps(
+                    {
+                        "log_dir": "./logs",
+                        "sites": [
+                            {
+                                "key": "endfield",
+                                "name": "Endfield",
+                                "signin_url": "https://game.skport.com/endfield/sign-in",
+                                "attendance_path": "/web/v1/game/endfield/attendance",
+                                "state_path": "./endfield-state.json",
+                                "browser_profile_dir": "./shared-profile",
+                            },
+                            {
+                                "key": "arknights",
+                                "name": "Arknights",
+                                "signin_url": "https://game.skport.com/arknights/sign-in",
+                                "attendance_path": "/api/v1/game/attendance",
+                                "state_path": "./arknights-state.json",
+                                "browser_profile_dir": "./shared-profile",
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            fake_context = _FakeContext([])
+            fake_playwright = _FakePlaywright(fake_context)
+            notified_titles: list[str] = []
+
+            def failing_launch(*args, **kwargs):
+                fake_playwright.chromium.launch_count += 1
+                raise RuntimeError("profile is locked by another browser")
+
+            fake_playwright.chromium.launch_persistent_context = failing_launch
+            runtime = build_runtime_context(
+                config_override=str(config_path),
+                stdout=io.StringIO(),
+                stderr=io.StringIO(),
+            )
+
+            with patch.object(sign_in, "load_timezone", return_value=timezone.utc), patch.object(
+                sign_in,
+                "notify_status",
+                side_effect=lambda status, title, msg: notified_titles.append(title) or None,
+            ), patch.object(
+                sign_in,
+                "ensure_browser_runtime_available",
+            ), patch(
+                "playwright.sync_api.sync_playwright",
+                return_value=_FakeSyncPlaywright(fake_playwright),
+            ):
+                exit_code = sign_in.run_command(runtime=runtime, dry_run=False, force=True)
+
+            endfield_state = json.loads(
+                (root / "endfield-state.json").read_text(encoding="utf-8")
+            )
+            arknights_state = json.loads(
+                (root / "arknights-state.json").read_text(encoding="utf-8")
+            )
+
+        self.assertEqual(exit_code, 10)
+        self.assertEqual(fake_playwright.chromium.launch_count, 2)
+        self.assertEqual(endfield_state["last_status"], ERROR)
+        self.assertEqual(arknights_state["last_status"], ERROR)
+        self.assertEqual(
+            notified_titles,
+            [
+                "SKPORT Sign-in failed: Endfield",
+                "SKPORT Sign-in failed: Arknights",
+            ],
+        )
+        self.assertIn("Retried once after:", runtime.stdout.getvalue())
+
     def test_main_reports_state_file_errors_separately(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

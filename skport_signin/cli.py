@@ -92,10 +92,3 @@ def main(
         return 20
 
 
-def _not_implemented(name: str):
-    def handler(args, runtime) -> int:
-        runtime.stderr.write(f"{name} is not implemented yet.\n")
-        return 2
-
-    return handler
-

@@ -15,7 +15,12 @@ from skport_signin.browser_helpers import (
     day_card_selector_candidates,
     day_label_candidates,
 )
-from skport_signin.config import SiteSettings, load_runtime_settings, resolve_path
+from skport_signin.config import (
+    RuntimeSettings,
+    SiteSettings,
+    load_runtime_settings,
+    resolve_path,
+)
 from skport_signin.daily_gate import (
     RunGateState,
     mark_attempt,
@@ -211,18 +216,11 @@ def group_pending_runs_by_profile(
 def run_browser_sign_in_group(
     *,
     runtime: RuntimeContext,
-    settings,
+    settings: RuntimeSettings,
     pending_runs: list[PendingSiteRun],
 ) -> list[tuple[PendingSiteRun, str, str]]:
     if not pending_runs:
         return []
-
-    profile_dir = pending_runs[0].profile_dir
-    if not profile_dir.exists():
-        raise FileNotFoundError(
-            f"Browser profile not found at {profile_dir}. "
-            "Run 'skport_signin capture-session' first."
-        )
 
     try:
         from playwright.sync_api import sync_playwright
@@ -232,35 +230,76 @@ def run_browser_sign_in_group(
             "and then `playwright install chromium`."
         ) from exc
 
-    browser_env = playwright_browser_env(runtime.app_paths)
-    with browser_env:
-        with sync_playwright() as playwright:
-            ensure_browser_runtime_available(playwright, runtime.app_paths)
-            context = playwright.chromium.launch_persistent_context(
-                str(profile_dir),
-                channel=settings.browser_channel or None,
-                headless=settings.headless,
-                viewport={"width": 1440, "height": 1200},
-            )
-            try:
-                results = []
-                for pending_run in pending_runs:
-                    results.append(
-                        run_pending_site_in_context(
-                            pending_run=pending_run,
-                            context=context,
-                            timeout_seconds=settings.timeout_seconds,
-                        )
+    profile_dir = pending_runs[0].profile_dir
+    first_error: str | None = None
+
+    for attempt in range(SITE_ERROR_RETRY_ATTEMPTS):
+        try:
+            if not profile_dir.exists():
+                raise FileNotFoundError(
+                    f"Browser profile not found at {profile_dir}. "
+                    "Run 'skport_signin capture-session' first."
+                )
+
+            browser_env = playwright_browser_env(runtime.app_paths)
+            with browser_env:
+                with sync_playwright() as playwright:
+                    ensure_browser_runtime_available(playwright, runtime.app_paths)
+                    context = playwright.chromium.launch_persistent_context(
+                        str(profile_dir),
+                        channel=settings.browser_channel or None,
+                        headless=settings.headless,
+                        viewport={"width": 1440, "height": 1200},
                     )
-                return results
-            finally:
-                context.close()
+                    try:
+                        results = []
+                        for pending_run in pending_runs:
+                            site_run, message, status = run_pending_site_in_context(
+                                pending_run=pending_run,
+                                context=context,
+                                timeout_seconds=settings.timeout_seconds,
+                            )
+                            already_annotated = (
+                                "First attempt:" in message or "Retried once after:" in message
+                            )
+                            if first_error is not None and not already_annotated:
+                                message = format_retry_outcome(
+                                    message=message,
+                                    status=status,
+                                    first_error=first_error,
+                                )
+                            results.append((site_run, message, status))
+                        return results
+                    finally:
+                        try:
+                            context.close()
+                        except Exception:
+                            pass
+        except Exception as exc:
+            error_message = format_site_runtime_exception(exc)
+            if attempt + 1 >= SITE_ERROR_RETRY_ATTEMPTS:
+                if first_error is not None:
+                    error_message = format_retry_outcome(
+                        message=error_message,
+                        status=ERROR,
+                        first_error=first_error,
+                    )
+                return [
+                    (pending_run, error_message, ERROR)
+                    for pending_run in pending_runs
+                ]
+            first_error = error_message
+
+    return [
+        (pending_run, "ERROR: site run exhausted retries unexpectedly.", ERROR)
+        for pending_run in pending_runs
+    ]
 
 
 def run_single_pending_site(
     *,
     runtime: RuntimeContext,
-    settings,
+    settings: RuntimeSettings,
     pending_run: PendingSiteRun,
 ) -> tuple[PendingSiteRun, str, str]:
     return (
@@ -357,7 +396,11 @@ def build_notification_content(
     )
 
 
-def summarize_browser_run(settings, site: SiteSettings, profile_dir: Path) -> str:
+def summarize_browser_run(
+    settings: RuntimeSettings,
+    site: SiteSettings,
+    profile_dir: Path,
+) -> str:
     return (
         f"[{site.name}] Dry run only. Browser sign-in is configured for "
         f"{site.signin_url} | "
@@ -411,7 +454,10 @@ def run_browser_sign_in(
                     timeout_seconds=timeout_seconds,
                 )
             finally:
-                context.close()
+                try:
+                    context.close()
+                except Exception:
+                    pass
 
 
 def run_browser_sign_in_in_context(
@@ -639,6 +685,7 @@ def safe_page_url(page) -> str:
         return str(page.url)
     except Exception:
         return "<unavailable>"
+
 
 def prefix_site_message(site: SiteSettings, message: str) -> str:
     return f"[{site.name}] {message}"
