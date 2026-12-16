@@ -17,7 +17,7 @@ datas += collect_data_files("playwright")
 datas += collect_data_files("tzdata")
 
 hiddenimports = collect_submodules("playwright")
-hiddenimports += collect_submodules("greenlet")
+hiddenimports += collect_submodules("greenlet", filter=lambda name: not name.startswith("greenlet.tests"))
 
 a = Analysis(
     [str(project_root / "skport_signin" / "__main__.py")],
@@ -33,42 +33,18 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 
-if build_mode == "onefile":
-    exe = EXE(
-        pyz,
-        a.scripts,
-        a.binaries,
-        a.datas,
-        [],
-        name="skport_signin",
-        debug=False,
-        bootloader_ignore_signals=False,
-        strip=False,
-        upx=False,
-        upx_exclude=[],
-        runtime_tmpdir=None,
-        console=True,
-        disable_windowed_traceback=False,
+
+standalone = build_mode == "onefile"
+payload = [a.binaries, a.datas] if standalone else []
+programs = [
+    EXE(
+        pyz, a.scripts, *payload, [],
+        name=name, console=console, exclude_binaries=not standalone,
+        debug=False, strip=False, upx=False, disable_windowed_traceback=True,
     )
-else:
-    exe = EXE(
-        pyz,
-        a.scripts,
-        [],
-        exclude_binaries=True,
-        name="skport_signin",
-        debug=False,
-        bootloader_ignore_signals=False,
-        strip=False,
-        upx=False,
-        console=True,
-        disable_windowed_traceback=False,
-    )
+    for name, console in (("skport_signin", True), ("Skport", False))
+]
+if not standalone:
     coll = COLLECT(
-        exe,
-        a.binaries,
-        a.datas,
-        strip=False,
-        upx=False,
-        name="skport_signin",
+        *programs, a.binaries, a.datas, strip=False, upx=False, name="skport_signin",
     )

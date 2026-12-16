@@ -1,4 +1,5 @@
 .venv/
+.venv.backup-*/
 __pycache__/
 *.pyc
 *.pyo
@@ -18,6 +19,8 @@ logs/
 dist/
 build/
 state/
+browser-profile/
+runtime/
 
 config/settings.json
 config/request.curl.txt

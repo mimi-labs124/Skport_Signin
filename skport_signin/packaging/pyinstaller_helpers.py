@@ -70,15 +70,23 @@ def create_release_tree(mode: str, project_root: Path) -> Path:
     layout = build_layout(project_root)
     releases_dir = layout["releases_dir"]
     release_root = releases_dir / f"Skport_Signin-Windows-{mode}"
+    build_output = built_executable_root(mode, project_root)
+    executable = build_output / "skport_signin.exe"
+    if not executable.is_file():
+        raise FileNotFoundError(executable)
+    panel = build_output / "Skport.exe"
+    if not panel.is_file():
+        raise FileNotFoundError(panel)
+    if mode == "onedir" and not (build_output / "_internal").is_dir():
+        raise FileNotFoundError(build_output / "_internal")
     if release_root.exists():
         shutil.rmtree(release_root)
     release_root.mkdir(parents=True, exist_ok=True)
 
-    build_output = built_executable_root(mode, project_root)
+    shutil.copy2(panel, release_root / panel.name)
+    shutil.copy2(executable, release_root / executable.name)
     if mode == "onedir":
-        copy_tree_contents(build_output, release_root)
-    else:
-        shutil.copy2(build_output / "skport_signin.exe", release_root / "skport_signin.exe")
+        shutil.copytree(build_output / "_internal", release_root / "_internal")
 
     for relative_path in release_manifest(mode):
         source = project_root / relative_path
@@ -103,15 +111,6 @@ def built_executable_root(mode: str, project_root: Path) -> Path:
     if mode == "onedir":
         return dist_dir / "skport_signin"
     return dist_dir
-
-
-def copy_tree_contents(source_dir: Path, target_dir: Path) -> None:
-    for item in source_dir.iterdir():
-        destination = target_dir / item.name
-        if item.is_dir():
-            shutil.copytree(item, destination, dirs_exist_ok=True)
-        else:
-            shutil.copy2(item, destination)
 
 
 def validate_mode(mode: str) -> None:

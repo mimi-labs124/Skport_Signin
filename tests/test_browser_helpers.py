@@ -12,13 +12,12 @@ class BrowserHelperTests(unittest.TestCase):
         self.assertIn("\u7b2c9\u5929", labels)
         self.assertIn("\u7b2c 9 \u5929", labels)
 
-    def test_day_card_selectors_include_exact_and_contains_matches(self) -> None:
+    def test_day_card_selectors_avoid_partial_day_matches(self) -> None:
         selectors = day_card_selector_candidates(9)
 
         self.assertTrue(any("normalize-space()='Day 9'" in selector for selector in selectors))
-        self.assertTrue(
-            any("contains(normalize-space(), 'Day9')" in selector for selector in selectors)
-        )
+        self.assertFalse(any("contains(" in selector for selector in selectors))
+        self.assertTrue(all("ancestor-or-self" in selector for selector in selectors))
         self.assertTrue(any("\u7b2c9\u5929" in selector for selector in selectors))
         self.assertTrue(any("\u7b2c 9 \u5929" in selector for selector in selectors))
 

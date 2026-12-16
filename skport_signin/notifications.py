@@ -45,6 +45,7 @@ def show_windows_notification(title: str, message: str) -> str | None:
                 command,
             ],
             check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             capture_output=True,
             text=True,
         )

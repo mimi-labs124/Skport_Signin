@@ -32,8 +32,8 @@ Use consistent asset names so users can choose quickly:
 
 ## Suggested tag and release title
 
-- Tag: `v0.4.0`
-- Title: `v0.4.0 - Guided setup and doctor health checks`
+- Tag: `v0.5.0`
+- Title: `v0.5.0 - Windows dashboard and silent schedules`
 
 ## Versioning strategy
 

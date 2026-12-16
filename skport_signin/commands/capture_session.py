@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+from collections.abc import Callable
 
 from skport_signin.config import (
     find_site,
@@ -50,7 +51,9 @@ def run_capture_sessions(*, runtime: RuntimeContext, site_name: str | None) -> i
     return 0
 
 
-def run_capture_session(*, runtime: RuntimeContext, site_name: str) -> int:
+def run_capture_session(
+    *, runtime: RuntimeContext, site_name: str, confirm: Callable[[str], str] | None = None
+) -> int:
     config_path = runtime.app_paths.config_file
     settings = load_runtime_settings(config_path, DEFAULT_URL)
     site = find_site(settings, site_name)
@@ -82,7 +85,7 @@ def run_capture_session(*, runtime: RuntimeContext, site_name: str) -> int:
             try:
                 page = context.pages[0] if context.pages else context.new_page()
                 page.goto(signin_url, wait_until="domcontentloaded")
-                input(
+                (confirm or input)(
                     "Log in in the opened browser window. When the page shows your "
                     "sign-in dashboard, press Enter here to save the session."
                 )

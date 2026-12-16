@@ -10,31 +10,22 @@ if /I "%~1"=="--no-pause" (
 
 if exist ".\skport_signin.exe" (
   ".\skport_signin.exe" %EXTRA_ARGS%
-  set "EXIT_CODE=%ERRORLEVEL%"
 ) else (
   call :has_working_venv
   if not errorlevel 1 (
     "%VENV_PY%" -m skport_signin %EXTRA_ARGS%
-    set "EXIT_CODE=%ERRORLEVEL%"
   ) else (
     where py >nul 2>nul
     if errorlevel 1 (
       python -m skport_signin %EXTRA_ARGS%
-      set "EXIT_CODE=%ERRORLEVEL%"
     ) else (
       py -3 -m skport_signin %EXTRA_ARGS%
-      set "EXIT_CODE=%ERRORLEVEL%"
     )
   )
 )
-
-if not "%~1"=="--no-pause" (
-  pause
-)
-
-endlocal
-exit /b %EXIT_CODE%
-goto :eof
+set "EXIT_CODE=%ERRORLEVEL%"
+if /I not "%~1"=="--no-pause" pause
+endlocal & exit /b %EXIT_CODE%
 
 :has_working_venv
 if not exist "%VENV_PY%" exit /b 1

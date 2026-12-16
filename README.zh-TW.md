@@ -1,75 +1,32 @@
-﻿# Skport_Signin
+# Skport_Signin
 
 [English README](./README.md)
 
-Skport_Signin 是一個非官方、以 Windows 為主的 SKPORT 每日簽到自動化工具，目前支援：
+Windows 上的非官方 SKPORT 簽到工具，支援《明日方舟：終末地》和《明日方舟》。繁中控制台會顯示各站今日結果與下次排程時間。關閉控制台後，自動簽到仍會執行。
 
-- Arknights: Endfield
-- Arknights
+**[下載 Windows 版（建議 onedir）](https://github.com/mimi-labs124/Skport_Signin/releases/latest/download/Skport_Signin-Windows-onedir.zip)** · [所有版本與 SHA-256](https://github.com/mimi-labs124/Skport_Signin/releases/latest)
 
-它同時支援兩種模式：
+## 第一次使用
 
-- 原始碼模式：clone repo 後用 Python 執行
-- 打包模式：使用 Windows `onedir` 或 `onefile` 發行包
+1. 將 ZIP 完整解壓到固定位置，開啟 **Skport.exe**。保留同目錄的其他檔案。
+2. 按 **安裝 Chromium**。若已顯示「已安裝」，可跳過這一步。
+3. 預設啟用終末地。需要明日方舟時按 **啟用**。逐站按 **登入**，在瀏覽器完成登入後回到提示框按確定。
+4. 按 **立即簽到** 確認結果。當天已完成的站點會自動跳過。
+5. 按 **設定排程** 並同意 Windows 權限提示。排程會在登入 Windows 時及每日 12:00、20:00 背景執行，隨機延遲最多 90 秒。
 
-Skport_Signin 會把登入 session 保存在本機。請在分享任何工作區或發行包前，先閱讀 [SECURITY.md](./SECURITY.md)。
+![控制台範例，使用示範資料](https://raw.githubusercontent.com/mimi-labs124/Skport_Signin/v0.5.0/docs/dashboard.png)
 
-## 功能
+| 畫面提示 | 處理方式 |
+| --- | --- |
+| 請重新登入 | 按該站的「登入」，完成後再次簽到 |
+| 待重試 | 檢查網路及「開啟紀錄」。排程失敗時每隔 15 分鐘重試，最多 3 次 |
+| 其他版本或設定 | 已有同名排程。確認要改用目前這份程式後，再按「設定排程」取代它 |
 
-- 以 Playwright 擷取並重用瀏覽器登入 profile
-- 依序簽到一個或多個已啟用的 SKPORT 站點
-- `settings.json` 永遠保留完整已知站點清單，並以 `enabled: true/false` 控制是否啟用
-- 保留每站「當日已完成」狀態，避免同一天重複對已完成站點再跑一次
-- 可註冊 Windows 登入時排程
-- 提供統一命令列入口與相容的批次啟動檔
-- 可打包成：
-  - one-folder Windows 發行包
-  - one-file Windows 可執行檔（仍需另外安裝瀏覽器執行環境）
+**升級**　發行版預設沿用 `%LOCALAPPDATA%\Skport_Signin`。從舊版升級或移動資料夾後，請重新設定排程以使用無主控台入口。原始碼版使用獨立資料夾。請勿上傳真實設定、瀏覽器資料、狀態檔或紀錄，詳見 [安全說明](SECURITY.md)。
 
-## 支援平台
+## 原始碼與命令列
 
-- 主要支援 Windows
-- 原始碼模式需要 Python 3.11+
-- 實際簽到與 session capture 需要 Playwright Chromium
-
-## 敏感資料
-
-以下內容不要公開或分享：
-
-- `state/`
-- `logs/`
-- 真實的 `config/settings.json`
-- 任一 browser profile 目錄
-- 任一 cookie / session dump
-
-這些位置可能包含 cookies、local storage、access token 或其他登入材料。
-
-## 快速開始
-
-### 原始碼模式
-
-1. clone repo
-2. 執行：
-
-```bat
-install_skport_signin.bat
-```
-
-引導式流程會：
-
-- 在 `.venv` 安裝 Python 套件
-- 安裝 Playwright Chromium 執行環境
-- 接著執行 `skport_signin setup --interactive`
-
-### 打包模式
-
-使用 `onedir` 或 `onefile` 發行包後，直接執行：
-
-```bat
-install_skport_signin.bat
-```
-
-在打包模式下，批次啟動檔會優先使用 `skport_signin.exe`。
+使用 Python 3.11 以上版本，執行 `install_skport_signin.bat` 完成引導設定。已安裝依賴時可雙擊 `Dashboard.pyw`（使用專案虛擬環境）或執行 `python -m skport_signin dashboard`。控制台需要 Tk。發行版的命令列入口為 `skport_signin.exe`。
 
 ## 統一 CLI
 
@@ -179,7 +136,13 @@ python -m skport_signin run --dry-run --force
 python -m skport_signin run --force
 ```
 
-### 6. 註冊 Windows 登入排程
+### 6. 註冊 Windows 排程
+
+排程會在登入 Windows 時及每天本機時間 12:00、20:00 觸發。每日觸發預設隨機延遲最多 90 秒。
+執行失敗時，Windows 每隔 15 分鐘重試一次，最多 3 次。錯過每日排程時，電腦恢復可用後可補跑。
+執行期間需保持 Windows 帳號已登入。使用 `register-task --run-now` 可在註冊後立即測試。
+透過 CLI 註冊時會記住目前的執行檔、資料目錄及設定檔路徑，搬移後請重新註冊。
+當日已完成的站點會跳過。若某個站點的狀態檔損毀，其餘站點仍會執行，程式會回傳 30。
 
 ```powershell
 python -m skport_signin register-task
@@ -253,7 +216,7 @@ skport_signin doctor --install-browser
 - 較方便攜帶
 - 啟動較慢，因為 PyInstaller 會先解壓
 - 仍需要另外安裝瀏覽器執行環境
-- 比較適合作為方便攜帶的 CLI，不是完整自含的瀏覽器包
+- 請保留兩個執行檔，以便從控制台安裝瀏覽器
 
 ## Batch wrappers
 

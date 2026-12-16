@@ -23,6 +23,7 @@ project_root = Path(os.environ["SKPORT_SIGNIN_PROJECT_ROOT"])
 zip_path = create_release_zip("$SelectedMode", project_root)
 print(zip_path)
 "@ | & $Python -
+    if ($LASTEXITCODE -ne 0) { throw "Failed to create $SelectedMode archive" }
 }
 
 Push-Location $projectRoot

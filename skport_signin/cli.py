@@ -44,6 +44,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    from skport_signin.dashboard import show_dashboard
+
+    dashboard = subparsers.add_parser("dashboard", help="Open the Windows sign-in dashboard.")
+    dashboard.set_defaults(handler=show_dashboard)
     run_command.register_parser(subparsers)
     capture_session_command.register_parser(subparsers)
     configure_sites_command.register_parser(subparsers)
@@ -77,6 +81,9 @@ def main(
         return args.handler(args, runtime)
     except FileNotFoundError as exc:
         runtime.stderr.write(f"Missing file: {exc}\n")
+        return 30
+    except (OSError, UnicodeDecodeError) as exc:
+        runtime.stderr.write(f"File error: {exc}\n")
         return 30
     except ConfigError as exc:
         runtime.stderr.write(f"Configuration error: {exc}\n")

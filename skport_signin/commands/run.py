@@ -96,19 +96,26 @@ def run_command(*, runtime: RuntimeContext, dry_run: bool, force: bool) -> int:
         profile_dir = resolve_path(config_path, site.browser_profile_dir)
 
         if not force:
-            allowed, previous_state = should_run_today(state_path, today)
+            try:
+                allowed, previous_state = should_run_today(state_path, today)
+            except (StateFileError, OSError) as exc:
+                message = prefix_site_message(site, f"State file error: {exc}")
+                runtime.stderr.write(message + "\n")
+                write_log(log_dir, now, ERROR, message)
+                exit_code = 30
+                continue
             if not allowed:
                 message = prefix_site_message(
                     site,
                     (
-                        f"Skipped: already attempted on {previous_state.last_attempt_date} "
+                        f"Skipped: already completed on {previous_state.last_attempt_date} "
                         f"with status {previous_state.last_status}."
                     ),
                 )
                 write_log(
                     log_dir,
                     now,
-                    "SKIPPED_ALREADY_ATTEMPTED",
+                    "SKIPPED_ALREADY_COMPLETED",
                     message,
                     details=site_log_details(site=site, profile_dir=profile_dir),
                 )
@@ -164,14 +171,20 @@ def run_command(*, runtime: RuntimeContext, dry_run: bool, force: bool) -> int:
         for pending_run, outcome_message, status in results:
             result_now = datetime.now(timezone)
             prefixed_message = prefix_site_message(pending_run.site, outcome_message)
-            mark_attempt(
-                pending_run.state_path,
-                RunGateState(
-                    last_attempt_date=today,
-                    last_status=status,
-                    updated_at=result_now.isoformat(),
-                ),
-            )
+            try:
+                mark_attempt(
+                    pending_run.state_path,
+                    RunGateState(
+                        last_attempt_date=today,
+                        last_status=status,
+                        updated_at=result_now.isoformat(),
+                    ),
+                )
+            except OSError as exc:
+                message = prefix_site_message(pending_run.site, f"State file error: {exc}")
+                runtime.stderr.write(message + "\n")
+                write_log(log_dir, result_now, ERROR, message)
+                exit_code = 30
             write_log(
                 log_dir,
                 result_now,
@@ -200,7 +213,7 @@ def run_command(*, runtime: RuntimeContext, dry_run: bool, force: bool) -> int:
                 )
             runtime.stdout.write(prefixed_message + "\n")
             if status not in {SUCCESS, ALREADY_DONE}:
-                exit_code = 10
+                exit_code = max(exit_code, 10)
 
     return exit_code
 
@@ -236,7 +249,7 @@ def run_browser_sign_in_group(
 
     for attempt in range(SITE_ERROR_RETRY_ATTEMPTS):
         try:
-            if not profile_dir.exists():
+            if not profile_dir.is_dir():
                 raise FileNotFoundError(
                     f"Browser profile not found at {profile_dir}. "
                     "Run 'skport_signin capture-session' first."
@@ -422,7 +435,7 @@ def run_browser_sign_in(
     browser_channel: str,
     timeout_seconds: int,
 ) -> tuple[str, str]:
-    if not profile_dir.exists():
+    if not profile_dir.is_dir():
         raise FileNotFoundError(
             f"Browser profile not found at {profile_dir}. "
             "Run 'skport_signin capture-session' first."
@@ -493,6 +506,8 @@ def run_browser_sign_in_in_context(
                 f"final_url={safe_page_url(page)}",
                 SESSION_EXPIRED,
             )
+        if not 200 <= attendance_response.status < 300:
+            return f"ERROR: attendance HTTP {attendance_response.status}.", ERROR
         try:
             attendance_payload = attendance_response.json()
         except (ValueError, TypeError, PlaywrightError):
@@ -507,18 +522,18 @@ def run_browser_sign_in_in_context(
                 ALREADY_DONE,
             )
         if state.status == UNKNOWN:
-            if state.reason == REASON_NOT_SIGNED_IN:
-                return (
-                    "SESSION_EXPIRED: the attendance calendar has no claimable reward and "
-                    "does not report today's sign-in, so the saved session is likely logged "
-                    f"out. final_url={safe_page_url(page)}",
-                    SESSION_EXPIRED,
-                )
             if page_looks_logged_out(page):
                 return (
                     "SESSION_EXPIRED: the browser profile no longer looks logged in. "
                     f"final_url={safe_page_url(page)}",
                     SESSION_EXPIRED,
+                )
+            if state.reason == REASON_NOT_SIGNED_IN:
+                return (
+                    "ERROR: no claimable reward or confirmation for today. "
+                    f"Login status is unconfirmed. done_count={state.done_count} "
+                    f"final_url={safe_page_url(page)}",
+                    ERROR,
                 )
             return (
                 "ERROR: the attendance payload did not include a "
@@ -545,6 +560,7 @@ def run_browser_sign_in_in_context(
             page=page,
             attendance_path=attendance_path,
             timeout_ms=timeout_ms,
+            claimed_day=state.day_number,
         )
 
         if refreshed_state.status == UNKNOWN and page_looks_logged_out(page):
@@ -560,6 +576,8 @@ def run_browser_sign_in_in_context(
             post_seen=post_seen,
         )
         return message, status
+    except SessionRejected as exc:
+        return f"SESSION_EXPIRED: {exc}", SESSION_EXPIRED
     except PlaywrightTimeoutError:
         if page_looks_logged_out(page):
             return (
@@ -581,11 +599,16 @@ def run_browser_sign_in_in_context(
                 pass
 
 
+class SessionRejected(InteractionError):
+    pass
+
+
 def refresh_attendance_payload_with_retries(
     *,
     page,
     attendance_path: str,
     timeout_ms: int,
+    claimed_day: int | None = None,
 ):
     from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
@@ -603,8 +626,11 @@ def refresh_attendance_payload_with_retries(
             timeout=timeout_ms,
         ) as refreshed_attendance_info:
             page.reload(wait_until="domcontentloaded")
+        response = refreshed_attendance_info.value
+        if response.status in {401, 403}:
+            raise SessionRejected(f"Attendance refresh returned HTTP {response.status}.")
         try:
-            attendance_payload = refreshed_attendance_info.value.json()
+            attendance_payload = response.json() if 200 <= response.status < 300 else {}
         except (ValueError, TypeError, PlaywrightError):
             attendance_payload = {"code": -1, "data": {"calendar": []}}
         try:
@@ -613,7 +639,16 @@ def refresh_attendance_payload_with_retries(
             pass
         refreshed_state = derive_attendance_state(attendance_payload)
         if refreshed_state.status == ALREADY_DONE:
-            break
+            data = attendance_payload["data"]
+            calendar = data["calendar"]
+            if (
+                data.get("hasToday") is True
+                or claimed_day is None
+                or (claimed_day <= len(calendar) and calendar[claimed_day - 1].get("done"))
+            ):
+                break
+            # A previous day's reward alone cannot confirm this click.
+            refreshed_state = derive_attendance_state({})
         if attempt + 1 < REFRESH_VERIFICATION_ATTEMPTS:
             try:
                 page.wait_for_timeout(REFRESH_VERIFICATION_DELAY_MS)
@@ -639,19 +674,15 @@ def click_day_tile(page, day_number: int | None) -> None:
                 return
 
     for text in labels:
-        candidates = [
-            page.get_by_text(text, exact=True).first,
-            page.locator(f"text={text}").first,
-            page.locator(f"div:has-text('{text}')").first,
-        ]
-        for locator in candidates:
-            if try_click_locator(locator):
-                return
+        if try_click_locator(page.get_by_text(text, exact=True).first):
+            return
     raise InteractionError(f"Could not click the tile for day {day_number}. Tried labels: {labels}")
 
 
 def try_click_locator(locator) -> bool:
     try:
+        if locator.count() == 0:
+            return False
         locator.scroll_into_view_if_needed(timeout=2000)
         locator.click(timeout=2000, force=True)
         return True
@@ -661,7 +692,7 @@ def try_click_locator(locator) -> bool:
 
 def page_looks_logged_out(page) -> bool:
     current_url = page.url.lower()
-    if "login" in current_url:
+    if "login" in urlparse(current_url).path:
         return True
     return page_has_login_form(page)
 
@@ -674,7 +705,7 @@ def page_has_login_form(page) -> bool:
     ]
     for selector in selectors:
         try:
-            if page.locator(selector).count() > 0:
+            if page.locator(selector + ":visible").count() > 0:
                 return True
         except Exception:
             continue
@@ -683,7 +714,7 @@ def page_has_login_form(page) -> bool:
 
 def safe_page_url(page) -> str:
     try:
-        return str(page.url)
+        return urlparse(str(page.url))._replace(query="", fragment="").geturl()
     except Exception:
         return "<unavailable>"
 

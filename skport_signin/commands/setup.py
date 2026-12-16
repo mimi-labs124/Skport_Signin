@@ -43,8 +43,8 @@ def run_setup(*, runtime: RuntimeContext) -> int:
     )
 
     if not enable_endfield and not enable_arknights:
-        runtime.stdout.write("No site selected. Defaulting to Endfield enabled.\n")
-        enable_endfield = True
+        runtime.stderr.write("No site selected. Configuration left unchanged.\n")
+        return 30
 
     enabled_sites: set[str] = set()
     if enable_endfield:
@@ -52,12 +52,12 @@ def run_setup(*, runtime: RuntimeContext) -> int:
     if enable_arknights:
         enabled_sites.add("arknights")
 
-    share_profile_with_arknights = False
+    share_profile_with_arknights = None
     if enable_endfield and enable_arknights:
         share_profile_with_arknights = prompt_yes_no(
             runtime,
             "Share Endfield browser profile with Arknights?",
-            default=False,
+            default=configure_sites_command.profiles_shared(config_path),
         )
 
     configure_sites_command.configure_sites(

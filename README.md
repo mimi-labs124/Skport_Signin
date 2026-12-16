@@ -1,72 +1,32 @@
-﻿# Skport_Signin
+# Skport_Signin
 
 [繁體中文版](./README.zh-TW.md)
 
-Skport_Signin is an unofficial Windows-first automation helper for the SKPORT daily sign-in pages used by Arknights: Endfield and Arknights.
+Unofficial Windows sign-in helper for Arknights: Endfield and Arknights on SKPORT. The Traditional Chinese dashboard shows today's results and the next scheduled run. You can close it once the task is registered.
 
-It supports two operating modes:
-
-- Source mode: clone the repository and run it with Python
-- Packaged mode: use the Windows `onedir` or `onefile` build outputs
-
-Skport_Signin stores browser session state locally and never expects those files to be published. Read [SECURITY.md](./SECURITY.md) before sharing anything built from your workspace.
-
-## What it does
-
-- Captures a Playwright browser profile and reuses the saved session
-- Signs in one or more enabled SKPORT game pages in sequence
-- Writes a full known-site config with per-site `enabled: true/false`
-- Keeps per-site same-day completion state so completed sites are skipped on later runs
-- Can register a Windows logon scheduled task
-- Includes one CLI entry point plus Windows batch launchers
-- Can be packaged as:
-  - a portable one-folder Windows build
-  - a single-file Windows executable that still uses an external browser install
-
-## Supported platform
-
-- Windows is the supported target
-- Python 3.11+ is required for source mode
-- Playwright Chromium is required for actual sign-in and session capture
-
-## Sensitive files
-
-Never publish or share these:
-
-- `state/`
-- `logs/`
-- real `config/settings.json`
-- any browser profile directory
-- any copied cookie/session dump
-
-Those locations may contain cookies, local storage, access tokens, or other login material.
+**[Download for Windows (onedir)](https://github.com/mimi-labs124/Skport_Signin/releases/latest/download/Skport_Signin-Windows-onedir.zip)** · [All builds and SHA-256](https://github.com/mimi-labs124/Skport_Signin/releases/latest)
 
 ## Quick start
 
-### Source mode
+1. Extract the entire archive to a permanent folder and open **Skport.exe**.
+2. Select **安裝 Chromium** to install the browser unless already installed.
+3. Endfield is enabled by default. Select **啟用** for Arknights if desired. Use **登入** for each site, finish signing in in the browser, then confirm in the dialog.
+4. Select **立即簽到** to verify. Per-site same-day completion state prevents duplicate attempts.
+5. Select **設定排程** and approve Windows elevation. The task runs silently at logon, noon and 20:00 local time with up to 90 seconds of jitter. Failed runs retry up to three times at 15-minute intervals.
 
-1. Clone the repo.
-2. Run the guided installer:
+![Dashboard with example data](https://raw.githubusercontent.com/mimi-labs124/Skport_Signin/v0.5.0/docs/dashboard.png)
 
-```bat
-install_skport_signin.bat
-```
+| Status | Action |
+| --- | --- |
+| 請重新登入 | Sign in again for that site |
+| 待重試 | Check the connection and open logs with 開啟紀錄 |
+| 其他版本或設定 | Another installation or configuration owns this task. Register again only to replace it |
 
-The guided flow will:
+**Upgrading** keeps packaged data in `%LOCALAPPDATA%\Skport_Signin`. Register the task again after upgrading from an older version or moving the folder. Source installations use separate data. Keep your config, logs, state and browser profiles private. See [SECURITY.md](SECURITY.md).
 
-- install the package into `.venv`
-- install the Playwright Chromium runtime
-- start `skport_signin setup --interactive`
+## Source and CLI
 
-### Packaged mode
-
-Use either the `onedir` or `onefile` release output and run:
-
-```bat
-install_skport_signin.bat
-```
-
-In packaged mode the batch launchers use `skport_signin.exe` automatically when it is present.
+Run `install_skport_signin.bat` with Python 3.11+ for guided setup. With dependencies installed, open `Dashboard.pyw` or run `python -m skport_signin dashboard` with Tk available. The packaged CLI is `skport_signin.exe`. The configuration keeps the known sites with per-site `enabled: true/false`.
 
 ## Unified CLI
 
@@ -176,7 +136,16 @@ python -m skport_signin run --dry-run --force
 python -m skport_signin run --force
 ```
 
-### 6. Register the Windows logon task
+### 6. Register the Windows scheduled task
+
+The task runs at Windows logon and daily at noon and 8 PM local time. Daily triggers
+have a random delay of up to 90 seconds by default. On failure, Windows retries up to
+three times at 15-minute intervals. Missed daily triggers can run when the computer
+becomes available. The Windows user must be signed in. Use `register-task --run-now`
+to test the registered task immediately.
+Registration through the CLI records the current executable, base directory and configuration path.
+Re-register after moving them. Sites completed today are skipped. If a site has a corrupt state
+file, the other sites still run and the command returns 30.
 
 ```powershell
 python -m skport_signin register-task
@@ -250,7 +219,7 @@ That installs the browser runtime into the packaged Skport_Signin data directory
 - More portable
 - Slower startup because PyInstaller extracts at launch
 - Still requires a separate browser install
-- Best treated as a convenient CLI binary, not a fully self-contained browser package
+- Keep both executables together for browser installation
 
 ## Batch wrappers
 

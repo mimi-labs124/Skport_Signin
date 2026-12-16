@@ -67,7 +67,7 @@ Packaged mode uses `%LOCALAPPDATA%\\Skport_Signin` by default:
 
 - The spec includes `playwright`, `tzdata`, `config/settings.example.json`, and `register_logon_task.ps1`
 - The batch wrappers remain outside the executable and are included in release archives
-- onefile mode is supported as a CLI distribution, not as a fully self-contained browser payload
+- Both archives ship the windowless `Skport.exe` and console `skport_signin.exe`. Keep both for browser installation. The onedir build shares `_internal`.
 
 
 ## CI smoke coverage
@@ -82,3 +82,4 @@ It verifies:
 
 `onefile` is intentionally excluded from CI smoke to keep runtime and extraction overhead reasonable.
 
+On Windows, run `python packaging/verify_release.py` after building the archives. This checks the published hashes against local files, extracts each build to a temporary directory, checks both Windows executable types and exercises a two-site dry run with isolated settings.

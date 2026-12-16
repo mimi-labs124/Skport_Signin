@@ -36,10 +36,14 @@ def register_parser(subparsers) -> None:
 
 
 def handle_command(args, runtime: RuntimeContext) -> int:
+    if runtime.app_paths.config_file.is_file() and not args.force:
+        runtime.stdout.write(f"Keeping existing config at {runtime.app_paths.config_file}\n")
+        return 0
     enabled_sites = resolve_enabled_sites(
         runtime.app_paths.config_file,
         enable_sites=args.enable_site,
         disable_sites=args.disable_site,
+        use_defaults=True,
     )
     config_path = write_default_settings(
         runtime.app_paths,

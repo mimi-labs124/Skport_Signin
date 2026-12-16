@@ -12,6 +12,7 @@ from skport_signin.default_settings import (
     KNOWN_SITES,
 )
 from skport_signin.errors import ConfigError
+from skport_signin.time_helpers import load_timezone
 
 DEFAULT_TIMEZONE = "Asia/Taipei"
 DEFAULT_STATE_PATH = "../state/last_run.json"
@@ -52,16 +53,36 @@ def load_runtime_settings(config_path: Path, default_url: str) -> RuntimeSetting
         data = json.loads(config_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise ConfigError(f"Could not parse config file at {config_path}: {exc.msg}.") from exc
+    except UnicodeDecodeError as exc:
+        raise ConfigError(f"Config file at {config_path} must be UTF-8.") from exc
+    return parse_runtime_settings(data, config_path, default_url)
 
+
+def parse_runtime_settings(data: dict, config_path: Path, default_url: str) -> RuntimeSettings:
     if not isinstance(data, dict):
         raise ConfigError(f"Configuration file at {config_path} must contain a JSON object.")
 
-    sites = _parse_sites(data, default_url)
+    sites = parse_sites(data, default_url)
     if not any(site.enabled for site in sites):
         raise ConfigError("At least one site must be enabled.")
 
+    timezone = _parse_string(data.get("timezone", DEFAULT_TIMEZONE), field_name="timezone")
+    try:
+        load_timezone(timezone)
+    except (RuntimeError, ValueError) as exc:
+        raise ConfigError(str(exc)) from exc
+
+    state_files = {config_path.resolve()}
+    for site in sites:
+        if not site.enabled:
+            continue
+        state = resolve_path(config_path, site.state_path)
+        if state in state_files or state.is_dir():
+            raise ConfigError(f"Conflicting state_path for {site.key}: {state}")
+        state_files.add(state)
+
     return RuntimeSettings(
-        timezone=_parse_string(data.get("timezone", DEFAULT_TIMEZONE), field_name="timezone"),
+        timezone=timezone,
         log_dir=_parse_string(data.get("log_dir", DEFAULT_LOG_DIR), field_name="log_dir"),
         browser_channel=_parse_string(
             data.get("browser_channel", DEFAULT_BROWSER_CHANNEL),
@@ -80,7 +101,7 @@ def load_runtime_settings(config_path: Path, default_url: str) -> RuntimeSetting
 def resolve_path(config_path: Path, raw_path: str) -> Path:
     candidate = Path(raw_path)
     if candidate.is_absolute():
-        return candidate
+        return candidate.resolve()
     return (config_path.parent / candidate).resolve()
 
 
@@ -95,7 +116,7 @@ def find_site(settings: RuntimeSettings, selected_site: str | None) -> SiteSetti
     )
 
 
-def _parse_sites(data: dict, default_url: str) -> list[SiteSettings]:
+def parse_sites(data: dict, default_url: str) -> list[SiteSettings]:
     sites_data = data.get("sites")
     if sites_data is None:
         signin_url = _parse_string(data.get("signin_url", default_url), field_name="signin_url")
@@ -108,7 +129,8 @@ def _parse_sites(data: dict, default_url: str) -> list[SiteSettings]:
                 ),
                 signin_url=signin_url,
                 attendance_path=_parse_string(
-                    data.get("attendance_path", derive_attendance_path(signin_url)),
+                    data["attendance_path"] if "attendance_path" in data
+                    else derive_attendance_path(signin_url),
                     field_name="attendance_path",
                 ),
                 state_path=_parse_string(
@@ -155,7 +177,8 @@ def _parse_sites(data: dict, default_url: str) -> list[SiteSettings]:
             field_name=f"{field_prefix}.state_path",
         )
         attendance_path = _parse_string(
-            raw_site.get("attendance_path", derive_attendance_path(signin_url)),
+            raw_site["attendance_path"] if "attendance_path" in raw_site
+            else derive_attendance_path(signin_url),
             field_name=f"{field_prefix}.attendance_path",
         )
         enabled = _parse_bool(raw_site.get("enabled", True), field_name=f"{field_prefix}.enabled")
@@ -192,15 +215,20 @@ def normalize_site_key(raw_value: object, signin_url: str) -> str:
 
 
 def derive_site_slug(signin_url: str) -> str:
-    path = urlparse(signin_url).path.rstrip("/")
+    try:
+        path = urlparse(signin_url).path.rstrip("/")
+    except ValueError as exc:
+        raise ConfigError(f"Invalid signin_url: {exc}") from exc
     match = re.fullmatch(r"/(?P<slug>[^/]+)/sign-in", path)
     if not match:
         raise ConfigError(f"Could not derive site key from signin_url {signin_url!r}.")
-    return match.group("slug")
+    return match.group("slug").casefold()
 
 
 def _parse_string(value: object, *, field_name: str) -> str:
     if isinstance(value, str):
+        if not value.strip() and field_name != "browser_channel":
+            raise ConfigError(f"{field_name} must not be empty.")
         return value
     raise ConfigError(f"{field_name} must be a string, not {value!r}.")
 

@@ -18,7 +18,7 @@ class AttendanceState:
 
 
 def derive_attendance_state(payload: dict) -> AttendanceState:
-    if not isinstance(payload, dict):
+    if not isinstance(payload, dict) or payload.get("code", 0) != 0:
         return AttendanceState(status=UNKNOWN, reason=REASON_NO_CALENDAR)
 
     data = payload.get("data", {})
@@ -29,12 +29,21 @@ def derive_attendance_state(payload: dict) -> AttendanceState:
     if not isinstance(calendar, list) or not calendar:
         return AttendanceState(status=UNKNOWN, reason=REASON_NO_CALENDAR)
 
+    if any(
+        not isinstance(item, dict)
+        or any(type(item.get(key, False)) is not bool for key in ("done", "available"))
+        for item in calendar
+    ) or ("hasToday" in data and type(data["hasToday"]) is not bool):
+        return AttendanceState(status=UNKNOWN, reason=REASON_NO_CALENDAR)
+
     available_indexes = [
         index + 1
         for index, item in enumerate(calendar)
-        if isinstance(item, dict) and item.get("available") and not item.get("done")
+        if item.get("available") and not item.get("done")
     ]
-    done_count = sum(1 for item in calendar if isinstance(item, dict) and item.get("done"))
+    done_count = sum(1 for item in calendar if item.get("done"))
+    if data.get("hasToday") is True:
+        return AttendanceState(status=ALREADY_DONE, done_count=done_count)
     if available_indexes:
         return AttendanceState(
             status=READY_TO_SIGN,
@@ -46,8 +55,7 @@ def derive_attendance_state(payload: dict) -> AttendanceState:
     # A logged-out session still receives a full calendar with nothing available,
     # so "nothing to claim" alone is not proof that today's reward was claimed.
     # Endfield exposes `hasToday`; other sites need at least one claimed day.
-    has_today = data.get("hasToday")
-    if has_today is True or (has_today is None and done_count > 0):
+    if "hasToday" not in data and done_count > 0:
         return AttendanceState(status=ALREADY_DONE, done_count=done_count)
     return AttendanceState(
         status=UNKNOWN,

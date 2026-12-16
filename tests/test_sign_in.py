@@ -84,6 +84,9 @@ class _ClickableLocator:
             _ClickableLocator(f"{self.name}->{selector}", success=False),
         )
 
+    def count(self) -> int:
+        return 1
+
     def scroll_into_view_if_needed(self, timeout: int = 2000) -> None:
         return None
 
@@ -197,6 +200,42 @@ class _FakeSyncPlaywright:
 
 
 class SignInTests(unittest.TestCase):
+    def test_invalid_attendance_cannot_claim_or_complete(self):
+        for http, code, done in [(500, 0, True), (200, 1, True), (200, 0, "false")]:
+            with self.subTest(http=http, code=code, done=done):
+                payload = {"code": code, "data": {"calendar": [{"done": done}]}}
+                page = _FakePage([_FakeResponse(http, payload)])
+                with patch.object(sign_in, "click_day_tile") as click:
+                    _, status = sign_in.run_browser_sign_in_in_context(
+                        context=_FakeContext(page),
+                        signin_url=page.url,
+                        attendance_path="/web/v1/game/endfield/attendance",
+                        timeout_seconds=1,
+                    )
+                self.assertEqual(status, ERROR)
+                click.assert_not_called()
+
+    def test_refresh_requires_claimed_day_and_handles_expired_session(self):
+        initial = {"data": {"calendar": [{"done": True}, {"available": True}]}}
+        stale = {"data": {"calendar": [{"done": True}, {"available": False}]}}
+        for http, expected in [(200, ERROR), (401, SESSION_EXPIRED), (500, ERROR)]:
+            with self.subTest(http=http):
+                page = _FakePage([
+                    _FakeResponse(200, initial),
+                    _FakeResponse(200, method="POST"),
+                    *[_FakeResponse(http, stale) for _ in range(3)],
+                ])
+                with patch.object(sign_in, "click_day_tile") as click:
+                    _, status = sign_in.run_browser_sign_in_in_context(
+                        context=_FakeContext(page),
+                        signin_url=page.url,
+                        attendance_path="/web/v1/game/endfield/attendance",
+                        timeout_seconds=1,
+                    )
+                self.assertEqual(status, expected)
+                click.assert_called_once_with(page, 2)
+
+
     def test_build_notification_content_uses_current_site_for_error(self) -> None:
         pending_run = sign_in.PendingSiteRun(
             site=sign_in.SiteSettings(
@@ -266,7 +305,7 @@ class SignInTests(unittest.TestCase):
         self.assertEqual(status, SUCCESS)
         self.assertIn("Day 1", message)
 
-    def test_logged_out_calendar_reports_session_expired_not_already_done(self) -> None:
+    def test_empty_calendar_without_login_evidence_is_retryable(self) -> None:
         logged_out_payload = {
             "code": 0,
             "data": {
@@ -284,9 +323,21 @@ class SignInTests(unittest.TestCase):
                 timeout_seconds=1,
             )
 
-        self.assertEqual(status, SESSION_EXPIRED)
-        self.assertIn("likely logged out", message)
+        self.assertEqual(status, ERROR)
+        self.assertIn("Login status is unconfirmed", message)
         click.assert_not_called()
+
+    def test_visible_login_form_confirms_expired_session(self):
+        data = {"calendar": [{"done": False, "available": False}], "hasToday": False}
+        page = _FakePage([_FakeResponse(200, {"data": data})])
+        page.login_form_count = 1
+        _, status = sign_in.run_browser_sign_in_in_context(
+            context=_FakeContext(page),
+            signin_url=page.url,
+            attendance_path="/web/v1/game/endfield/attendance",
+            timeout_seconds=1,
+        )
+        self.assertEqual(status, SESSION_EXPIRED)
 
     def test_run_pending_site_in_context_retries_transient_error_once(self) -> None:
 

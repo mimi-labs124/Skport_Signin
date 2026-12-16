@@ -3,9 +3,19 @@
 import argparse
 import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
-from skport_signin.default_settings import build_default_settings, known_site_keys
+from skport_signin.config import (
+    parse_runtime_settings,
+    parse_sites,
+    resolve_path,
+)
+from skport_signin.default_settings import (
+    DEFAULT_SIGNIN_URL,
+    build_default_settings,
+    known_site_keys,
+)
 from skport_signin.errors import ConfigError
 from skport_signin.file_io import write_text_atomic
 from skport_signin.runtime import RuntimeContext, build_runtime_context
@@ -47,7 +57,7 @@ def handle_command(args, runtime: RuntimeContext) -> int:
             enable_sites=args.enable_site,
             disable_sites=args.disable_site,
         ),
-        share_profile_with_arknights=args.share_arknights_profile,
+        share_profile_with_arknights=args.share_arknights_profile or None,
     )
     runtime.stdout.write(f"Configured sites in {runtime.app_paths.config_file}\n")
     return 0
@@ -58,16 +68,38 @@ def configure_sites(
     *,
     runtime: RuntimeContext | None = None,
     enabled_sites: set[str] | None,
-    share_profile_with_arknights: bool,
+    share_profile_with_arknights: bool | None,
 ) -> None:
     runtime = runtime or build_runtime_context(config_override=str(config_path))
     data = _load_existing_config(config_path)
     defaults = build_default_settings(
         runtime.app_paths,
         enabled_sites=enabled_sites,
-        share_profile_with_arknights=share_profile_with_arknights,
     )
-    data["sites"] = defaults["sites"]
+    entries = {entry["key"]: entry for entry in defaults["sites"]}
+    endfield, arknights = entries["endfield"], entries["arknights"]
+    separate_profile = arknights["browser_profile_dir"]
+    extra = []
+    if config_path.exists() and data.get("sites") != []:
+        existing = parse_sites(data, DEFAULT_SIGNIN_URL)
+        if data.get("sites") is None:
+            data.pop("sites", None)
+            for field in ("signin_url", "attendance_path", "state_path", "browser_profile_dir"):
+                data.pop(field, None)
+        for site, raw in zip(existing, data.get("sites", [{}]), strict=True):
+            if site.key in entries:
+                entry = entries[site.key]
+                entry.update({**raw, **asdict(site), "enabled": entry["enabled"]})
+            else:
+                extra.append(raw)
+
+    if share_profile_with_arknights and arknights["enabled"]:
+        arknights["browser_profile_dir"] = endfield["browser_profile_dir"]
+    elif share_profile_with_arknights is False and profiles_shared(config_path):
+        arknights["browser_profile_dir"] = separate_profile
+
+    data = {**defaults, **data, "sites": [*entries.values(), *extra]}
+    parse_runtime_settings(data, config_path, DEFAULT_SIGNIN_URL)
 
     config_path.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomic(
@@ -87,18 +119,18 @@ def _load_existing_config(config_path: Path) -> dict:
         raise ConfigError(f"Could not parse config file at {config_path}: {exc.msg}.") from exc
     if not isinstance(data, dict):
         raise ConfigError(f"Configuration file at {config_path} must contain a JSON object.")
-    return {
-        key: value
-        for key, value in data.items()
-        if key
-        in {
-            "timezone",
-            "log_dir",
-            "browser_channel",
-            "headless",
-            "timeout_seconds",
-        }
+    return data
+
+
+def profiles_shared(config_path: Path) -> bool:
+    data = _load_existing_config(config_path)
+    if not data.get("sites"):
+        return False
+    profiles = {
+        site.key: resolve_path(config_path, site.browser_profile_dir)
+        for site in parse_sites(data, DEFAULT_SIGNIN_URL)
     }
+    return "endfield" in profiles and profiles["endfield"] == profiles.get("arknights")
 
 
 def resolve_enabled_sites(
@@ -106,6 +138,7 @@ def resolve_enabled_sites(
     *,
     enable_sites: list[str],
     disable_sites: list[str],
+    use_defaults: bool = False,
 ) -> set[str]:
     known = set(known_site_keys())
     requested_enable = {site.strip().casefold() for site in enable_sites if site.strip()}
@@ -122,7 +155,7 @@ def resolve_enabled_sites(
         overlap = ", ".join(sorted(requested_enable & requested_disable))
         raise ConfigError(f"Site key(s) cannot be both enabled and disabled: {overlap}.")
 
-    enabled_sites = existing_enabled_sites(config_path)
+    enabled_sites = {"endfield"} if use_defaults else existing_enabled_sites(config_path)
     enabled_sites.update(requested_enable)
     enabled_sites.difference_update(requested_disable)
     if not enabled_sites:
@@ -131,28 +164,10 @@ def resolve_enabled_sites(
 
 
 def existing_enabled_sites(config_path: Path) -> set[str]:
-    if not config_path.exists():
+    data = _load_existing_config(config_path)
+    if not data.get("sites"):
         return {"endfield"}
-
-    try:
-        data = json.loads(config_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return {"endfield"}
-    if not isinstance(data, dict):
-        return {"endfield"}
-
-    sites = data.get("sites")
-    if not isinstance(sites, list):
-        return {"endfield"}
-
-    enabled = set()
-    for site in sites:
-        if not isinstance(site, dict):
-            continue
-        key = site.get("key")
-        if isinstance(key, str) and site.get("enabled", True) is True:
-            enabled.add(key.strip().casefold())
-    return enabled or {"endfield"}
+    return {site.key for site in parse_sites(data, DEFAULT_SIGNIN_URL) if site.enabled}
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -198,7 +213,7 @@ def legacy_main(argv: list[str] | None = None) -> int:
                 enable_sites=enable_sites,
                 disable_sites=args.disable_site,
             ),
-            share_profile_with_arknights=args.share_arknights_profile,
+            share_profile_with_arknights=args.share_arknights_profile or None,
         )
     except FileNotFoundError as exc:
         print(f"Missing file: {exc}", file=sys.stderr)

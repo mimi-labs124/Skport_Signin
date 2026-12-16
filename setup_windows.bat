@@ -9,8 +9,11 @@ if /I "%~1"=="--no-pause" (
   set "NO_PAUSE=1"
 )
 
-call :resolve_python_cmd
-if errorlevel 1 exit /b 1
+if not exist ".\skport_signin.exe" (
+  call :has_working_venv
+  if errorlevel 1 call :resolve_python_cmd
+  if errorlevel 1 exit /b 1
+)
 
 if exist ".\skport_signin.exe" (
   set "SKPORT_SIGNIN_CMD=.\skport_signin.exe"
@@ -19,8 +22,8 @@ if exist ".\skport_signin.exe" (
   if errorlevel 1 (
     if exist ".venv" (
       echo Existing virtual environment is invalid. Recreating .venv...
-      rmdir /s /q ".venv"
-      if exist ".venv" exit /b 1
+      ren ".venv" ".venv.backup-%RANDOM%"
+      if errorlevel 1 exit /b 1
     )
     %PYTHON_CMD% -m venv .venv
     if errorlevel 1 exit /b 1
@@ -64,16 +67,18 @@ if not errorlevel 1 (
   exit /b 0
 )
 if exist "%LOCAL_APPDATA_DIR%\Programs\Python\Launcher\py.exe" (
-  set "PYTHON_CMD=\"%LOCAL_APPDATA_DIR%\Programs\Python\Launcher\py.exe\" -3"
+  set "PYTHON_CMD="%LOCAL_APPDATA_DIR%\Programs\Python\Launcher\py.exe" -3"
   exit /b 0
 )
 for %%P in (
+  "%LOCAL_APPDATA_DIR%\Programs\Python\Python315\python.exe"
+  "%LOCAL_APPDATA_DIR%\Programs\Python\Python314\python.exe"
   "%LOCAL_APPDATA_DIR%\Programs\Python\Python313\python.exe"
   "%LOCAL_APPDATA_DIR%\Programs\Python\Python312\python.exe"
   "%LOCAL_APPDATA_DIR%\Programs\Python\Python311\python.exe"
 ) do (
   if exist "%%~P" (
-    set "PYTHON_CMD=\"%%~P\""
+    set "PYTHON_CMD="%%~P""
     exit /b 0
   )
 )
@@ -83,5 +88,5 @@ exit /b 1
 
 :has_working_venv
 if not exist "%VENV_PY%" exit /b 1
-"%VENV_PY%" -c "import sys" >nul 2>nul
+"%VENV_PY%" -c "import sys; sys.exit(sys.version_info < (3, 11))" >nul 2>nul
 exit /b %ERRORLEVEL%

@@ -18,8 +18,8 @@ if exist ".\skport_signin.exe" (
     )
   )
 )
-endlocal
-goto :eof
+set "EXIT_CODE=%ERRORLEVEL%"
+endlocal & exit /b %EXIT_CODE%
 
 :has_working_venv
 if not exist "%VENV_PY%" exit /b 1

@@ -7,6 +7,14 @@ The format is based on Keep a Changelog and uses a simple `major.minor.patch` ve
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
+- Added a Traditional Chinese dashboard for status, browser installation, login, site selection, sign-in and scheduling.
+- Added a windowless Windows entry point alongside the CLI. Re-register older tasks to use it.
+- Preserved custom configuration during setup and isolated invalid site state files.
+- Improved retry handling for incomplete attendance pages and added evening schedule recovery.
+- Added release checks for both executable entry points and excluded local runtime data.
+
 ## [0.4.4] - 2026-11-09
 
 ### Changed

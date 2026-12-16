@@ -34,10 +34,16 @@ def load_state(state_path: Path) -> RunGateState:
     except json.JSONDecodeError as exc:
         raise StateFileError(f"Could not parse state file at {state_path}: {exc.msg}.") from exc
 
+    except UnicodeDecodeError as exc:
+        raise StateFileError(f"State file at {state_path} must be UTF-8.") from exc
     if not isinstance(data, dict):
         raise StateFileError(
             f"State file at {state_path} must contain a JSON object, not {type(data).__name__}."
         )
+
+    for field in ("last_attempt_date", "last_status", "updated_at"):
+        if data.get(field) is not None and not isinstance(data[field], str):
+            raise StateFileError(f"Invalid {field} in state file at {state_path}.")
 
     return RunGateState(
         last_attempt_date=data.get("last_attempt_date"),

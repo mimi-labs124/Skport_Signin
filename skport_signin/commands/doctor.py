@@ -36,9 +36,16 @@ def handle_command(args, runtime: RuntimeContext) -> int:
         install_browser_runtime(runtime)
 
     report = build_doctor_report(runtime)
+    # A report alone is informational. Installers need a failing exit code.
+    result = 0
+    if args.install_browser:
+        if not report["browser_runtime_installed"]:
+            result = 20
+        elif report["config_exists"] and not report["config_valid"]:
+            result = 30
     if args.json:
         runtime.stdout.write(json.dumps(report, ensure_ascii=True, indent=2) + "\n")
-        return 0
+        return result
 
     runtime.stdout.write(f"Mode: {report['mode']}\n")
     runtime.stdout.write(f"Config file: {report['paths']['config_file']}\n")
@@ -64,7 +71,7 @@ def handle_command(args, runtime: RuntimeContext) -> int:
             f"profile_exists={site['profile_dir_exists']} "
             f"state_exists={site['state_file_exists']}\n"
         )
-    return 0
+    return result
 
 
 def build_doctor_report(runtime: RuntimeContext) -> dict[str, Any]:
@@ -78,7 +85,7 @@ def build_doctor_report(runtime: RuntimeContext) -> dict[str, Any]:
                 runtime.app_paths.config_file,
                 KNOWN_SITES[0].signin_url,
             )
-        except ConfigError as exc:
+        except (ConfigError, OSError) as exc:
             config_error = str(exc)
         else:
             config_valid = True
@@ -127,9 +134,9 @@ def build_site_report(runtime: RuntimeContext, site) -> dict[str, Any]:
         "signin_url": site.signin_url,
         "attendance_path": site.attendance_path,
         "state_path": str(state_path),
-        "state_file_exists": state_path.exists(),
+        "state_file_exists": state_path.is_file(),
         "profile_dir": str(profile_dir),
-        "profile_dir_exists": profile_dir.exists(),
+        "profile_dir_exists": profile_dir.is_dir(),
     }
 
 
@@ -181,6 +188,10 @@ def install_browser_runtime(runtime: RuntimeContext) -> None:
             import playwright.__main__
 
             sys.argv = ["playwright", "install", "chromium"]
-            playwright.__main__.main()
+            try:
+                playwright.__main__.main()
+            except SystemExit as exc:
+                if exc.code:
+                    raise
     finally:
         sys.argv = original_argv

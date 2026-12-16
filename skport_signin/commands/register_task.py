@@ -1,5 +1,7 @@
 ﻿from __future__ import annotations
 
+import base64
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -30,6 +32,9 @@ def register_parser(subparsers) -> None:
         action="store_true",
         help="Suppress the wrapper pause in the PowerShell registration script.",
     )
+    parser.add_argument(
+        "--run-now", action="store_true", help="Start the task once after registration."
+    )
     parser.set_defaults(handler=handle_command)
 
 
@@ -44,6 +49,18 @@ def handle_command(args, runtime: RuntimeContext) -> int:
         runtime.stderr.write(f"Missing file: {script_path}\n")
         return 30
 
+    if args.delay_seconds < 0 or '"' in args.task_name or not args.task_name.strip():
+        runtime.stderr.write("Invalid task name or negative delay.\n")
+        return 30
+
+    paths = runtime.app_paths
+    launch = json.dumps({
+        "root": str(paths.bundle_root),
+        "base": str(paths.base_dir),
+        "config": str(paths.config_file),
+        "executable": str(paths.executable_path),
+        "packaged": paths.mode == "packaged",
+    })
     command = [
         powershell,
         "-NoProfile",
@@ -55,11 +72,18 @@ def handle_command(args, runtime: RuntimeContext) -> int:
         args.task_name,
         "-DelaySeconds",
         str(args.delay_seconds),
+        "-LaunchContext",
+        base64.b64encode(launch.encode()).decode(),
     ]
+    if getattr(args, "run_now", False):
+        command.append("-RunNow")
     if args.no_pause:
         command.append("-NoPause")
 
-    result = subprocess.run(command, check=False)
+    result = subprocess.run(
+        command, check=False,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if args.no_pause else 0,
+    )
     return result.returncode
 
 
