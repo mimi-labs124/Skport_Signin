@@ -4,7 +4,7 @@ Suggested text for a repository administrator. The public README and [release no
 
 ## Description
 
-Unofficial SKPORT daily sign-in for Arknights: Endfield and Arknights on Windows. Traditional Chinese dashboard, English CLI and silent scheduled runs.
+Unofficial SKPORT daily sign-in for Arknights: Endfield and Arknights on Windows. English and Traditional Chinese dashboard with silent scheduled runs.
 
 ## Topics
 

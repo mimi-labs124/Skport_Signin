@@ -6,7 +6,9 @@
 
 **排程設好就能關掉控制台。** 之後登入 Windows 或到達排程時間時，程式會在背景簽到，完成後自動結束。正常執行不會開啟控制台、黑色命令視窗或瀏覽器。
 
-v0.5.0 的圖形控制台只有繁體中文。偏好英文或不想開啟控制台，可以直接執行 `install_skport_signin.bat`，依照英文提示完成登入與排程設定。
+**切換語言**　控制台預設跟隨 Windows 顯示語言。中文語系顯示繁體中文，其他語系顯示英文。右上角「語言 / Language」可選「跟隨系統 / System default」、「繁體中文」或「English」。切換立即生效，下次開啟會保留選擇，簽到設定與排程不變。
+
+偏好命令列時，也可以執行 `install_skport_signin.bat`，依照英文提示完成登入與排程設定。
 
 ## 第一次使用
 
@@ -18,7 +20,7 @@ v0.5.0 的圖形控制台只有繁體中文。偏好英文或不想開啟控制�
 
 > 只開過控制台或按過「立即簽到」，都不會建立排程。若已經顯示下次執行時間，就不必重設。
 
-![控制台示範，兩站均已完成，下方顯示下次排程時間](https://raw.githubusercontent.com/mimi-labs124/Skport_Signin/v0.5.0/docs/dashboard.png)
+![控制台示範，兩站均已完成，下方顯示下次排程時間](https://raw.githubusercontent.com/mimi-labs124/Skport_Signin/v0.6.0/docs/dashboard.png)
 
 ## 設定後會發生什麼事？
 

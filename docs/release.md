@@ -7,7 +7,7 @@
 1. Match the version in `pyproject.toml` and `skport_signin/__init__.py`. Record user-visible changes and upgrade instructions in the changelog and both READMEs.
 2. Run the [developer checks](../CONTRIBUTING.md) and review GitHub Actions for the intended commit.
 3. [Build and verify both ZIPs](./packaging.md). Confirm both executables, wrappers, settings example, READMEs, license and security notes are included. Check that no real configuration, profiles, logs or session data are present.
-4. Test a clean start of the dashboard. Check the English CLI separately. Use an isolated data directory and avoid replacing an existing scheduled task during testing.
+4. Test system language detection, switch dashboard languages and verify the selection after reopening. Check the English CLI separately. Use an isolated data directory and avoid replacing an existing scheduled task during testing.
 
 ## Release assets
 

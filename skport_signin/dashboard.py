@@ -7,10 +7,10 @@ import subprocess
 from pathlib import Path
 from typing import NamedTuple
 
-from skport_signin import __version__
 from skport_signin.daily_gate import load_state
 from skport_signin.default_settings import write_default_settings
 from skport_signin.errors import StateFileError
+from skport_signin.language import load_preference, translator
 from skport_signin.statuses import SESSION_EXPIRED, TERMINAL_STATUSES
 
 INK, MUTED, TEAL, WARN = "#102c37", "#506674", "#006d61", "#a34117"
@@ -24,21 +24,21 @@ class Status(NamedTuple):
     complete: bool = False
 
 
-def site_status(path: Path, today: str) -> Status:
+def site_status(path: Path, today: str, tr) -> Status:
     try:
         state = load_state(path)
     except (StateFileError, OSError):
-        return Status("狀態檔異常", WARN)
+        return Status(tr("bad_state"), WARN)
     if state.last_attempt_date != today:
-        return Status("尚未簽到", MUTED)
+        return Status(tr("pending"), MUTED)
     if state.last_status == SESSION_EXPIRED:
-        return Status("請重新登入", WARN)
+        return Status(tr("expired"), WARN)
     if state.last_status not in TERMINAL_STATUSES:
-        return Status("待重試", WARN)
-    return Status("已完成  " + (state.updated_at or "")[11:16], TEAL, True)
+        return Status(tr("retry"), WARN)
+    return Status((tr("done") + "  " + (state.updated_at or "")[11:16]).rstrip(), TEAL, True)
 
 
-def schedule_status(paths):
+def schedule_status(paths) -> tuple[str, str]:
     script = r"""
     $ErrorActionPreference='Stop'
     $s=New-Object -ComObject Schedule.Service
@@ -63,10 +63,9 @@ def schedule_status(paths):
         creationflags=HIDDEN,
     )
     if result.returncode:
-        return {2: "尚未設定", 3: "已停用", 4: "其他版本或設定"}.get(
-            result.returncode, "無法讀取排程"
-        )
-    return "下次  " + result.stdout.decode("ascii", errors="replace").strip()
+        key = {2: "unregistered", 3: "disabled", 4: "other"}.get(result.returncode, "task_error")
+        return key, ""
+    return "next", result.stdout.decode("ascii", errors="replace").strip()
 
 
 def install(paths):
@@ -103,14 +102,14 @@ def show_dashboard(args, runtime):
 
         ctypes.windll.user32.SetProcessDPIAware()
     root = tk.Tk()
-    root.title(f"SKPORT  ·  每日簽到    {__version__}")
+    preference = load_preference(runtime.app_paths.state_dir / "dashboard-language.txt")
     try:
         write_default_settings(runtime.app_paths)
-        panel = Panel(root, runtime)
+        panel = Panel(root, runtime, preference)
         root.protocol("WM_DELETE_WINDOW", panel.close)
     except Exception as exc:
         root.withdraw()
-        messagebox.showerror("無法載入設定", str(exc), parent=root)
+        messagebox.showerror(translator(preference)("load_error"), str(exc), parent=root)
         root.destroy()
         return 30
     root.mainloop()

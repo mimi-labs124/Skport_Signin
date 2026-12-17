@@ -6,7 +6,7 @@
 
 | 檔案 | 用途 |
 | --- | --- |
-| `Skport.exe` | 雙擊開啟繁中控制台。排程會加上 `run` 參數，在背景執行簽到。 |
+| `Skport.exe` | 雙擊開啟繁中或英文控制台。排程會加上 `run` 參數，在背景執行簽到。 |
 | `skport_signin.exe` | 在 PowerShell 使用英文命令列。 |
 | `install_skport_signin.bat` | 安裝必要元件，接著進入英文設定精靈。 |
 | `setup_windows.bat` | 只準備執行環境、設定檔和 Chromium。 |
@@ -15,6 +15,12 @@
 | `register_logon_task.bat` | 建立或取代預設的 Windows 排程。 |
 
 兩種發行包都有兩個執行檔。**onedir** 共用 `_internal` 資料夾，啟動較快。**onefile** 每次啟動都會先解壓執行檔。兩者都要另外下載 Chromium，請保留解壓後的完整資料夾。
+
+## 控制台語言
+
+從右上角「語言 / Language」選擇「繁體中文」或「English」即可立即切換。選回「跟隨系統 / System default」後，程式會在每次啟動時讀取 Windows 顯示語言。中文語系顯示繁體中文，其他語系顯示英文。
+
+偏好保存在資料目錄下的 `state/dashboard-language.txt`。檔案遺失或內容無效時會恢復跟隨系統。這個選項只影響控制台，命令列仍使用英文，系統權限提示由 Windows 決定。
 
 ## 不開控制台也能設定
 

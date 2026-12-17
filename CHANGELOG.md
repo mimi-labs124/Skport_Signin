@@ -7,6 +7,13 @@ The format is based on Keep a Changelog and uses a simple `major.minor.patch` ve
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
+- Added English dashboard labels, sign-in and schedule status messages, prompts and error guidance.
+- Follow the Windows display language on startup or choose English or Traditional Chinese in the dashboard.
+- Remember manual language choices separately from site settings and scheduled runs.
+- Updated both quick starts with new dashboard screenshots.
+
 ## [0.5.0] - 2026-12-16
 
 - Added a Traditional Chinese dashboard for status, browser installation, login, site selection, sign-in and scheduling.

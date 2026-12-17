@@ -6,7 +6,7 @@
 
 | File | Purpose |
 | --- | --- |
-| `Skport.exe` | Open the Traditional Chinese dashboard. The scheduled task passes `run` to the same program to run in the background. |
+| `Skport.exe` | Open the English or Traditional Chinese dashboard. The scheduled task passes `run` to the same program to run in the background. |
 | `skport_signin.exe` | Run English commands in PowerShell. |
 | `install_skport_signin.bat` | Install prerequisites and start guided setup in English. |
 | `setup_windows.bat` | Prepare the environment, configuration and Chromium only. |
@@ -15,6 +15,12 @@
 | `register_logon_task.bat` | Register or replace the default Windows task. |
 
 The two release ZIPs include both executables. **onedir** shares the `_internal` folder and starts faster. **onefile** extracts each executable at launch. Keep the extracted files together. Both need a separate Chromium download.
+
+## Dashboard language
+
+The **Language** menu in the upper right switches the dashboard immediately. **System default** reads the Windows display language at startup. Chinese languages use Traditional Chinese and other languages use English. To override the system, select **English** or **繁體中文**. To resume automatic selection, choose **System default** or **跟隨系統**.
+
+The preference is stored in `state/dashboard-language.txt` under the data directory. A missing or invalid preference restores automatic selection. This choice affects the dashboard only. The CLI remains in English and the Windows permission prompt follows Windows settings.
 
 ## Set up without the dashboard
 

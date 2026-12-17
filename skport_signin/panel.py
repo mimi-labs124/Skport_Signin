@@ -10,6 +10,7 @@ from pathlib import Path
 from threading import Event
 from tkinter import messagebox, ttk
 
+from skport_signin import __version__
 from skport_signin.commands import register_task
 from skport_signin.commands.capture_session import run_capture_session
 from skport_signin.commands.configure_sites import configure_sites
@@ -30,53 +31,101 @@ from skport_signin.dashboard import (
     site_status,
 )
 from skport_signin.default_settings import DEFAULT_SIGNIN_URL, KNOWN_SITES
+from skport_signin.language import LANGUAGES, save_preference, translator
 from skport_signin.time_helpers import load_timezone
 
 FONT = "Microsoft JhengHei UI"
 
 
 class Panel:
-    def __init__(self, root, runtime):
+    def __init__(self, root, runtime, preference):
         self.root, self.runtime = root, runtime
         self.paths = runtime.app_paths
         self.config = self.paths.config_file
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.busy = False
-        self.buttons = []
+        self.preference = preference
+        self.ready = False
+        self.task_status = ("checking", "")
+        self.last_notice = ("checking", MUTED, {})
+        self.view = None
         root.configure(bg=BG)
-        header = tk.Frame(root, bg=INK, padx=26, pady=19)
+        ttk.Style(root).theme_use("clam")
+        self.build_view()
+        self.check()
+        root.after(60000, self.tick)
+
+    def change_language(self, event):
+        index = self.language.current()
+        if index < 0 or self.busy:
+            self.language.current(LANGUAGES.index(self.preference))
+            return
+        value = LANGUAGES[index]
+        if value == self.preference:
+            return
+        try:
+            save_preference(self.paths.state_dir / "dashboard-language.txt", value)
+        except OSError as exc:
+            self.language.current(LANGUAGES.index(self.preference))
+            messagebox.showerror(self.tr("save_language_error"), str(exc), parent=self.root)
+            return
+        self.preference = value
+        self.build_view()
+        self.language.focus_set()
+
+    def build_view(self):
+        root = self.root
+        self.tr = translator(self.preference)
+        root.title(f"SKPORT  ·  {self.tr('title')}    {__version__}")
+        switching = self.view is not None
+        if switching:
+            self.view.destroy()
+        self.buttons = []
+        self.view = tk.Frame(root, bg=BG)
+        self.view.pack(fill="both", expand=True)
+        style = ttk.Style(root)
+        header = tk.Frame(self.view, bg=INK, padx=26, pady=19)
         header.pack(fill="x")
-        self.label(header, "SKPORT    /    每日簽到", PAPER, 16, True).pack(side="left")
-        self.date = self.label(header, "", "#a4e4d8")
-        self.date.pack(side="right")
-        body = tk.Frame(root, bg=BG, padx=24, pady=18)
+        self.label(header, "SKPORT    /    " + self.tr("title"), PAPER, 16, True).pack(side="left")
+        self.language = ttk.Combobox(
+            header,
+            values=(self.tr("auto"), "繁體中文", "English"),
+            state="readonly",
+            width=15,
+            font=(FONT, 10),
+            takefocus=True,
+        )
+        self.language.current(LANGUAGES.index(self.preference))
+        self.language.pack(side="right")
+        self.language.bind("<<ComboboxSelected>>", self.change_language)
+        self.label(header, self.tr("language"), PAPER).pack(side="right", padx=10)
+
+        body = tk.Frame(self.view, bg=BG, padx=24, pady=18)
         body.pack(fill="both", expand=True)
         top = tk.Frame(body, bg=BG)
         top.pack(fill="x", pady=(0, 12))
         self.total = self.label(top, "", INK, 14, True)
         self.total.pack(side="left")
-        self.button(top, "立即簽到", self.run, True).pack(side="right")
+        self.button(top, self.tr("run"), self.run, True).pack(side="right")
+        self.date = self.label(top, "")
+        self.date.pack(side="left", padx=18)
         self.rows = tk.Frame(body, bg=BG)
         self.rows.pack(fill="x")
         self.browser, self.task = [
             self.setting(body, *item)
             for item in [
-                ("瀏覽器", "安裝 Chromium", self.bootstrap),
-                ("自動簽到", "設定排程", self.schedule),
+                (self.tr("browser"), self.tr("install"), self.bootstrap),
+                (self.tr("automation"), self.tr("schedule"), self.schedule),
             ]
         ]
-        self.label(body, "預設於 Windows 登入時及每日 12:00、20:00 執行，延遲最多 90 秒。").pack(
-            anchor="w", pady=(8, 14)
-        )
+        self.label(body, self.tr("timing")).pack(anchor="w", pady=(8, 14))
         footer = tk.Frame(body, bg=BG)
         footer.pack(fill="x")
-        self.button(footer, "更新狀態", self.check).pack(side="right")
-        self.button(footer, "開啟紀錄", self.logs).pack(side="right", padx=8)
+        self.button(footer, self.tr("refresh"), self.check).pack(side="right")
+        self.button(footer, self.tr("logs"), self.logs).pack(side="right", padx=8)
         self.notice = self.label(footer, "", TEAL, 10, True)
         self.notice.configure(wraplength=310, justify="left")
         self.notice.pack(side="left")
-        style = ttk.Style(root)
-        style.theme_use("clam")
         style.configure(
             "Horizontal.TProgressbar",
             background=TEAL,
@@ -84,15 +133,31 @@ class Panel:
             borderwidth=0,
             thickness=6,
         )
-        self.progress = ttk.Progressbar(body, mode="indeterminate")
+        self.progress = ttk.Progressbar(body, mode="determinate")
         self.progress.pack(fill="x", pady=(12, 0))
-        self.refresh()
+        if switching:
+            self.reload()
+        else:
+            self.refresh()
+        self.display_setup()
+        key, color, values = self.last_notice
+        self.report(key, color, **values)
         root.update_idletasks()
         root.minsize(
-            max(root.winfo_reqwidth(), int(root.winfo_fpixels("6.6i"))), root.winfo_reqheight() + 10
+            max(root.winfo_reqwidth(), int(root.winfo_fpixels("7.2i"))), root.winfo_reqheight() + 10
         )
-        self.check()
-        root.after(60000, self.tick)
+
+    def report(self, key, color=TEAL, **values):
+        self.last_notice = key, color, values
+        self.notice.configure(text=self.tr(key, **values), fg=color)
+
+    def display_setup(self):
+        self.browser.configure(
+            text=self.tr("installed" if self.ready else "missing"),
+            fg=TEAL if self.ready else WARN,
+        )
+        key, time = self.task_status
+        self.task.configure(text=self.tr(key, time=time))
 
     def label(self, parent, text, color=MUTED, size=10, bold=False):
         return tk.Label(
@@ -124,14 +189,14 @@ class Panel:
 
     def heading(self, parent, title):
         label = self.label(parent, title, INK, 11, True)
-        label.configure(width=16, anchor="w")
+        label.configure(width=20, anchor="w")
         label.pack(side="left")
 
     def setting(self, body, title, button, action):
         line = tk.Frame(body, bg=PAPER, padx=14, pady=9)
         line.pack(fill="x", pady=(8, 0))
         self.heading(line, title)
-        status = self.label(line, "檢查中…")
+        status = self.label(line, self.tr("checking"))
         status.pack(side="left", padx=18)
         self.button(line, button, action).pack(side="right")
         return status
@@ -151,21 +216,25 @@ class Panel:
             row = tk.Frame(self.rows, bg=PAPER, padx=14, pady=12)
             row.pack(fill="x", pady=(0, 2))
             enabled = key in self.enabled
-            status = Status("已停用", MUTED)
+            status = Status(self.tr("disabled"), MUTED)
             if enabled:
-                status = site_status(resolve_path(self.config, site.state_path), today)
+                status = site_status(resolve_path(self.config, site.state_path), today, self.tr)
                 done += status.complete
-            title = {"endfield": "明日方舟：終末地", "arknights": "明日方舟"}.get(key, site.name)
+            title = self.tr(key) if key in {"endfield", "arknights"} else site.name
             self.heading(row, title)
             self.label(row, status.text, status.color, 10, True).pack(side="left", padx=16)
             if key in {s.key for s in KNOWN_SITES}:
-                self.button(row, "停用" if enabled else "啟用", lambda k=key: self.toggle(k)).pack(
-                    side="right"
-                )
+                self.button(
+                    row,
+                    self.tr("disable" if enabled else "enable"),
+                    lambda k=key: self.toggle(k),
+                ).pack(side="right")
             if enabled:
-                self.button(row, "登入", lambda k=key: self.login(k)).pack(side="right", padx=8)
+                self.button(row, self.tr("login"), lambda k=key: self.login(k)).pack(
+                    side="right", padx=8
+                )
         self.complete = done == len(self.enabled)
-        self.total.configure(text=f"今日完成    {done} / {len(self.enabled)}")
+        self.total.configure(text=self.tr("today", done=done, total=len(self.enabled)))
         self.progress.configure(maximum=len(self.enabled), value=done)
 
     def tick(self):
@@ -177,7 +246,7 @@ class Panel:
         try:
             self.refresh()
         except Exception as exc:
-            self.notice.configure(text=f"讀取失敗  {exc}", fg=WARN)
+            self.report("read_error", WARN, error=exc)
 
     def start(self, text, work, success):
         if self.busy:
@@ -185,7 +254,8 @@ class Panel:
         self.busy = True
         for b in self.buttons:
             b.configure(state="disabled")
-        self.notice.configure(text=text, fg=MUTED)
+        self.language.configure(state="disabled")
+        self.report(text, MUTED)
         self.progress.configure(mode="indeterminate")
         self.progress.start()
         future = self.pool.submit(work)
@@ -195,6 +265,7 @@ class Panel:
                 self.root.after(100, poll)
                 return
             self.busy = False
+            self.language.configure(state="readonly")
             self.progress.stop()
             self.progress.configure(mode="determinate")
             for b in self.buttons:
@@ -204,12 +275,12 @@ class Panel:
                 if callable(success):
                     success(result)
                 elif result:
-                    self.notice.configure(text=f"操作未完成（{result}），請檢查設定或紀錄", fg=WARN)
+                    self.report("incomplete", WARN, code=result)
                 else:
-                    self.notice.configure(text=success, fg=TEAL)
+                    self.report(success)
             except Exception as exc:
-                self.notice.configure(text="操作失敗", fg=WARN)
-                messagebox.showerror("操作失敗", str(exc), parent=self.root)
+                self.report("failed", WARN)
+                messagebox.showerror(self.tr("failed"), str(exc), parent=self.root)
             self.reload()
 
         self.root.after(100, poll)
@@ -220,43 +291,38 @@ class Panel:
             try:
                 task = schedule_status(self.paths)
             except (OSError, TimeoutError, subprocess.TimeoutExpired):
-                task = "無法讀取排程"
+                task = ("task_error", "")
             return ready, task
 
         def display(result):
-            ready, task = result
-            self.browser.configure(
-                text="已安裝" if ready else "尚未安裝", fg=TEAL if ready else WARN
-            )
-            self.task.configure(text=task)
-            self.ready = ready
-            self.notice.configure(
-                text=("今日簽到已完成" if self.complete else "首次使用請先登入各站")
-                if ready
-                else "請先安裝 Chromium"
-            )
+            self.ready, self.task_status = result
+            self.display_setup()
+            if not self.ready:
+                self.report("install_first", WARN)
+            else:
+                self.report("complete" if self.complete else "first_login")
 
-        self.start("正在檢查環境…", probe, display)
+        self.start("probing", probe, display)
 
     def toggle(self, key):
         selected = self.enabled ^ {key}
         if not selected:
-            self.notice.configure(text="請至少保留一個啟用的站點", fg=WARN)
+            self.report("keep_one", WARN)
             return
         self.start(
-            "儲存中…",
+            "saving",
             lambda: configure_sites(
                 self.config,
                 runtime=self.runtime,
                 enabled_sites=selected,
                 share_profile_with_arknights=None,
             ),
-            "站點設定已儲存",
+            "saved",
         )
 
     def needs_browser(self):
-        if not getattr(self, "ready", False):
-            self.notice.configure(text="請先按「安裝 Chromium」", fg=WARN)
+        if not self.ready:
+            self.report("install_first", WARN)
             return True
         return False
 
@@ -264,9 +330,9 @@ class Panel:
         if not self.complete and self.needs_browser():
             return
         self.start(
-            "正在簽到…",
+            "running",
             lambda: run_command(runtime=self.runtime, dry_run=False, force=False),
-            "檢查完成，今日已簽到",
+            "complete",
         )
 
     def login(self, key):
@@ -279,7 +345,7 @@ class Panel:
             def prompt():
                 try:
                     messagebox.showinfo(
-                        "儲存登入", "請在瀏覽器完成登入，再按確定關閉瀏覽器。", parent=self.root
+                        self.tr("save_login"), self.tr("confirm_login"), parent=self.root
                     )
                 finally:
                     saved.set()
@@ -289,25 +355,25 @@ class Panel:
             return ""
 
         self.start(
-            "請在瀏覽器登入…",
+            "login_wait",
             lambda: run_capture_session(runtime=self.runtime, site_name=key, confirm=confirm),
-            "已關閉瀏覽器，請按立即簽到驗證",
+            "verify",
         )
 
     def bootstrap(self):
         def finished(code):
             if code:
-                raise RuntimeError("安裝失敗，請檢查網路連線和磁碟空間。")
+                raise RuntimeError(self.tr("install_error"))
             self.ready = True
-            self.browser.configure(text="已安裝", fg=TEAL)
-            self.notice.configure(text="安裝完成，請登入", fg=TEAL)
+            self.browser.configure(text=self.tr("installed"), fg=TEAL)
+            self.report("login_next")
 
-        self.start("正在下載 Chromium…", lambda: install(self.paths), finished)
+        self.start("download", lambda: install(self.paths), finished)
 
     def schedule(self):
         if not messagebox.askokcancel(
-            "設定自動簽到",
-            "將建立或取代同名排程，使用目前的設定與程式位置。\n請在 Windows 權限提示中按「是」。",
+            self.tr("schedule_title"),
+            self.tr("confirm_schedule"),
             parent=self.root,
         ):
             return
@@ -315,23 +381,21 @@ class Panel:
 
         def finished(code):
             if code:
-                raise RuntimeError("排程未更新，請確認系統管理員權限。")
+                raise RuntimeError(self.tr("schedule_error"))
             self.root.after_idle(self.check)
 
-        self.start(
-            "正在設定排程…", lambda: register_task.handle_command(args, self.runtime), finished
-        )
+        self.start("scheduling", lambda: register_task.handle_command(args, self.runtime), finished)
 
     def logs(self):
         try:
             self.log_path.mkdir(parents=True, exist_ok=True)
             os.startfile(self.log_path)
         except OSError as exc:
-            messagebox.showerror("無法開啟紀錄", str(exc), parent=self.root)
+            messagebox.showerror(self.tr("logs_error"), str(exc), parent=self.root)
 
     def close(self):
         if self.busy:
-            self.notice.configure(text="請等待目前操作完成再關閉", fg=WARN)
+            self.report("wait", WARN)
             return
         self.pool.shutdown(wait=False)
         self.root.destroy()
