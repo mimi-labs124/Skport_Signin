@@ -1,31 +1,17 @@
-﻿# GitHub Repository Metadata Suggestions
+# GitHub About settings
 
-This file tracks recommended GitHub "About" settings that cannot be fully managed by repository code.
+Suggested text for a repository administrator. The public README and [release notes](https://github.com/mimi-labs124/Skport_Signin/releases/latest) are maintained separately.
 
-## Suggested description
+## Description
 
-Windows-first Skport_Signin helper with selectable Endfield and Arknights support, Playwright session capture, scheduled runs, and PyInstaller packaging.
+Unofficial SKPORT daily sign-in for Arknights: Endfield and Arknights on Windows. Traditional Chinese dashboard, English CLI and silent scheduled runs.
 
-## Suggested topics
+## Topics
 
-- `windows`
-- `python`
-- `playwright`
-- `pyinstaller`
-- `automation`
-- `cli`
-- `task-scheduler`
-- `arknights`
-- `endfield`
-- `skport`
+`skport` · `arknights` · `endfield` · `windows` · `task-scheduler` · `python` · `playwright` · `pyinstaller` · `tkinter` · `cli` · `automation`
 
-## Website field
+## Links
 
-If there is no stable project site yet, leave Website empty for now rather than linking a temporary page.
-
-## Recommended release naming
-
-- `Skport_Signin-Windows-onedir.zip`
-- `Skport_Signin-Windows-onefile.zip`
-- `Skport_Signin-SHA256.txt`
-
+- [English quick start](../README.md)
+- [繁體中文快速開始](../README.zh-TW.md)
+- [Release checklist and asset names](./release.md)

@@ -1,67 +1,29 @@
-﻿# Contributing
+# Contributing to Skport_Signin
 
-Skport_Signin is primarily a Windows automation tool. Contributions should preserve Windows stability first, then source-mode maintainability, then packaging convenience.
+[User guide](./docs/usage.md) · [繁體中文指南](./docs/usage.zh-TW.md) · [Packaging](./docs/packaging.md) · [Release checklist](./docs/release.md)
 
-## Local development
+## Develop on Windows
 
-```powershell
-python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
-```
-
-Optional browser bootstrap for manual testing:
+Use Python 3.11 or newer with Tk for the dashboard. Create the virtual environment only if you do not already have one.
 
 ```powershell
-python -m skport_signin doctor --install-browser
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m ruff check . Dashboard.pyw
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-## Test commands
-
-Run all tests:
+To check the dashboard with a separate data directory, run the following from the repository root. An explicit `SKPORT_SIGNIN_CONFIG` environment variable still overrides the default settings path.
 
 ```powershell
-python -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m skport_signin --base-dir "$env:TEMP\skport-dev" dashboard
 ```
 
-Run lint:
+Browser testing requires Chromium. Use `doctor --install-browser` with the same environment. Registering a task with the default name replaces the existing task even when the data directory differs.
 
-```powershell
-python -m ruff check .
-```
+## Submit a change
 
-## Packaging
-
-Build onedir:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\packaging\build_onedir.ps1
-```
-
-Build onefile:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\packaging\build_onefile.ps1
-```
-
-Package release archives:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\packaging\package_release.ps1
-```
-
-## Rules for changes
-
-- Do not commit local `state/`, `logs/`, or real `config/settings.json`
-- Keep wrappers and CLI behavior aligned
-- Add or update tests for behavioral changes
-- Prefer mode-aware helpers instead of scattering source-vs-packaged checks
-- Document user-visible changes in `README.md`, `README.zh-TW.md`, and `CHANGELOG.md`
-
-
-## GitHub workflow expectations
-
-- Use the issue templates when filing bugs or feature requests
-- For bug reports, include mode details (`source` or `packaged`, `onedir` or `onefile`) and `skport_signin doctor` output
-- Use the PR template and complete checklist items for docs, tests, and mode impact
-- Keep release asset naming aligned with `docs/release.md`
-
+- Use the issue templates. Include the Windows version, installation type, steps to reproduce and relevant redacted diagnostics. Keep [local data private](./SECURITY.md).
+- Keep the dashboard, CLI and wrappers consistent. Check both source and packaged paths when changing setup or scheduling.
+- Include regression tests for behavior changes. Update both READMEs, the relevant guides and the changelog for user-visible changes.
+- Follow the [pull request checklist](./.github/pull_request_template.md). Keep release filenames stable.

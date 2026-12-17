@@ -1,82 +1,26 @@
-﻿# Release Guide
+# Skport_Signin release checklist
 
-## Scope
+[Packaging](./packaging.md) · [Repository description](./repo-metadata.md) · [Release history](../CHANGELOG.md)
 
-This document covers GitHub release preparation and download guidance for Skport_Signin.
+## Before publishing
 
-## What should users download?
+1. Match the version in `pyproject.toml` and `skport_signin/__init__.py`. Record user-visible changes and upgrade instructions in the changelog and both READMEs.
+2. Run the [developer checks](../CONTRIBUTING.md) and review GitHub Actions for the intended commit.
+3. [Build and verify both ZIPs](./packaging.md). Confirm both executables, wrappers, settings example, READMEs, license and security notes are included. Check that no real configuration, profiles, logs or session data are present.
+4. Test a clean start of the dashboard. Check the English CLI separately. Use an isolated data directory and avoid replacing an existing scheduled task during testing.
 
-For most users, recommend **onedir** first.
+## Release assets
 
-### onedir vs onefile
+| Asset | Purpose |
+| --- | --- |
+| `Skport_Signin-Windows-onedir.zip` | Default Windows download. Keep the folder intact. |
+| `Skport_Signin-Windows-onefile.zip` | Each executable extracts its own runtime on startup. |
+| `Skport_Signin-SHA256.txt` | SHA-256 hashes of the two ZIPs. |
 
-| Item | onedir | onefile |
-|---|---|---|
-| Best for most users | ✅ Yes | ⚠️ Only when single-file portability is required |
-| Startup speed | ✅ Faster | ❌ Slower (self-extract on launch) |
-| Debuggability | ✅ Easier (full unpacked files) | ⚠️ Harder |
-| Browser bootstrap required | ✅ Yes (`skport_signin doctor --install-browser`) | ✅ Yes (`skport_signin doctor --install-browser`) |
-| Typical release guidance | Default recommendation | Optional convenience build |
+Keep the filenames stable because the README links to the latest onedir download. Compare the uploaded hashes with local files and confirm that the tag resolves to the tested commit.
 
-Important: **onefile is not a fully self-contained browser payload**. Users still need a browser bootstrap step.
+## Release notes
 
-## Recommended release assets
+For most users, recommend **onedir** first. Explain which interface languages are available, how to install Chromium and capture a session, and when existing users should register the task again. State that the dashboard can be closed after registration. Include links to both guides and mention that SKPORT changes can affect this unofficial tool.
 
-Use consistent asset names so users can choose quickly:
-
-- `Skport_Signin-Windows-onedir.zip`
-- `Skport_Signin-Windows-onefile.zip`
-- `Skport_Signin-SHA256.txt`
-
-`Skport_Signin-SHA256.txt` should include checksums for every uploaded asset.
-
-## Suggested tag and release title
-
-- Tag: `v0.5.0`
-- Title: `v0.5.0 - Windows dashboard and silent schedules`
-
-## Versioning strategy
-
-Use `major.minor.patch`.
-
-- Patch: bug fixes, docs corrections, release-script fixes
-- Minor: new commands, wrappers, packaging improvements, non-breaking config evolution
-- Major: breaking config layout or CLI compatibility changes
-
-## Recommended release notes structure
-
-Use this order to keep notes readable for first-time users:
-
-1. **What changed** (high-level highlights)
-2. **Upgrade notes** (if any config or behavior adjustment is needed)
-3. **Download guide** (which asset to pick: onedir vs onefile)
-4. **Bootstrap reminder** (`skport_signin doctor --install-browser` for packaged mode)
-5. **Known limitations** (site-structure dependency, manual session capture, unofficial status)
-
-## Pre-release checklist
-
-- Run `python -m unittest discover -s tests -v`
-- Run `python -m ruff check .`
-- Build `onedir`
-- Build `onefile`
-- Build release zips
-- Generate SHA256 checksums for uploaded assets
-- Confirm release archives contain:
-  - executable output
-  - wrappers
-  - `README.md`
-  - `README.zh-TW.md`
-  - `LICENSE`
-  - `SECURITY.md`
-  - `config/settings.example.json`
-
-## Notes for release descriptions
-
-Always state:
-
-- the project is unofficial
-- source mode and packaged mode are both supported
-- onefile still requires external Playwright browser bootstrap
-- browser/session data remains local and should never be published
-- the config now contains a full known-site list with per-site `enabled: true/false`
-- same-day completion state is remembered, but retry counting is no longer part of the active gate
+For documentation-only corrections, update the public description and link to the current guides. Keep existing release archives and their checksums unchanged.
